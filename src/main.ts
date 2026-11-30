@@ -7,17 +7,28 @@ import { SpeedButton } from './ui/speedButton';
 import { KeyboardState } from './input/keyboard';
 import { GRID_QAZ, type FingeringScheme } from './input/fingering';
 import { Bow } from './input/bow';
-import { D_MAJOR_FIRST_POSITION, STRINGS, midiName, pitchOf } from './music/pitch';
-import { bowTone } from './audio/bowTone';
+import { STRINGS, midiName, pitchOf, type Fingering } from './music/pitch';
+import { buildChart, noteAt } from './music/chart';
+import { AIR_ON_THE_G_STRING } from './songs/airOnTheGString';
+import { bowTone, type BowTone } from './audio/bowTone';
 import { ViolinStrings } from './audio/violinStrings';
 import { SampleBank } from './audio/sampleBank';
-
+import { InstrumentBank } from './audio/instrumentBank';
+import { Mixer } from './audio/mixer';
+import { Accompaniment } from './audio/accompaniment';
 import { computeLayout } from './render/layout';
 import { ViolinView } from './render/violinView';
 import { PlayerView } from './render/playerView';
 import { PAPER } from './render/style';
 
-type State = 'title' | 'playing' | 'paused';
+type State = 'title' | 'playing' | 'paused' | 'finished';
+
+/** 곡 시작 전 준비 시간(초, 곡 시간) */
+const LEAD_IN = 2.0;
+/** 곡이 끝나고 결과 화면까지(초) */
+const TAIL = 1.5;
+/** 자동 연주 때 활 소리 */
+const AUTO_TONE: BowTone = { gain: 0.9, forte: 0.55, quality: 'good' };
 
 async function boot(): Promise<void> {
   const root = document.getElementById('app')!;
@@ -26,7 +37,8 @@ async function boot(): Promise<void> {
   await app.init({ resizeTo: window, background: PAPER, antialias: true });
   root.appendChild(app.canvas);
 
-  const tuning = D_MAJOR_FIRST_POSITION;
+  const chart = buildChart(AIR_ON_THE_G_STRING);
+  const tuning = chart.tuning;
 
   // 탑뷰: 몸통·왼팔 → 바이올린 → 현·왼손·활·오른팔·머리
   const violin = new ViolinView();
@@ -45,28 +57,48 @@ async function boot(): Promise<void> {
   const scheme: FingeringScheme = GRID_QAZ;
   keys.watch(scheme.codes);
   const bow = new Bow(app.canvas);
-  let voice: ViolinStrings | null = null; // 오디오 활성화 뒤에 만든다
   let state: State = 'title';
+  let autoplay = false;
+
+  // 오디오는 첫 클릭(오디오 활성화) 뒤에 만든다
+  let voice: ViolinStrings | null = null;
+  let accomp: Accompaniment | null = null;
 
   const requestLock = () => {
     // Esc 직후엔 브라우저가 잠깐 재잠금을 거부할 수 있음 → 오버레이를 다시 누르면 됨
     Promise.resolve(app.canvas.requestPointerLock()).catch(() => {});
   };
 
-  let bank: SampleBank | null = null;
+  type Banks = { violin: SampleBank; cello: InstrumentBank; organ: InstrumentBank };
+  let banks: Banks | null = null;
   const overlay = new Overlay(document.body, async () => {
-    if (!bank) return; // 샘플을 다 불러오기 전엔 시작 안 함
-    if (state === 'title') {
+    if (!banks) return; // 샘플을 다 불러오기 전엔 시작 안 함
+    if (!voice) {
       await Tone.start(); // 사용자 제스처 안에서 오디오 활성화
-      voice ??= new ViolinStrings(bank);
+      const mixer = new Mixer();
+      voice = new ViolinStrings(mixer.ctx, banks.violin, mixer.violin);
+      accomp = new Accompaniment(
+        mixer.ctx,
+        chart,
+        { bass: banks.cello, organ: banks.organ },
+        mixer.accompaniment,
+        { bass: 1, organ: 0.8 },
+      );
     }
     requestLock();
   });
-  overlay.show('No More Violins', '바이올린 샘플 불러오는 중…');
-  SampleBank.load(Tone.getContext().rawContext, `${import.meta.env.BASE_URL}samples/violin/`)
-    .then((b) => {
-      bank = b;
-      overlay.show('No More Violins', '클릭해서 시작');
+  const titleSub = `${chart.title} — ${chart.composer}`;
+  overlay.show('No More Violins', '샘플 불러오는 중…');
+  const ctx = Tone.getContext().rawContext;
+  const base = `${import.meta.env.BASE_URL}samples/`;
+  Promise.all([
+    SampleBank.load(ctx, `${base}violin/`),
+    InstrumentBank.load(ctx, `${base}cello/`),
+    InstrumentBank.load(ctx, `${base}organ/`),
+  ])
+    .then(([v, c, o]) => {
+      banks = { violin: v, cello: c, organ: o };
+      overlay.show('No More Violins', `${titleSub} · 클릭해서 시작 · P: 자동 연주`);
     })
     .catch((e) => {
       console.error(e);
@@ -76,11 +108,20 @@ async function boot(): Promise<void> {
   // 곡 템포 배속. 커서가 보이는 시작/일시정지 화면에서 누를 수 있다.
   new SpeedButton(document.body, (rate) => clock.setRate(rate));
 
+  // P: 자동 연주(모범 연주) 켜고 끄기
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyP' && !e.repeat) autoplay = !autoplay;
+  });
+
   document.addEventListener('pointerlockchange', () => {
     const locked = document.pointerLockElement === app.canvas;
     if (locked) {
-      if (state === 'paused') clock.resume();
-      else clock.start();
+      if (state === 'paused') {
+        clock.resume();
+      } else {
+        clock.start(-LEAD_IN); // 새로 시작(처음 또는 다시 하기)
+      }
+      accomp?.seek(clock.now);
       state = 'playing';
       overlay.hide();
     } else if (state === 'playing') {
@@ -89,58 +130,105 @@ async function boot(): Promise<void> {
       keys.clear();
       bow.release();
       voice?.silence();
+      accomp?.stopAll();
       overlay.show('일시정지', '클릭해서 재개');
     }
   });
 
-  let audioError: string | null = null; // 소리·그리기 오류 (HUD 표시)
+  const finish = () => {
+    state = 'finished';
+    voice?.silence();
+    accomp?.stopAll();
+    keys.clear();
+    bow.release();
+    document.exitPointerLock();
+    overlay.show('연주 끝!', '클릭해서 다시 하기');
+  };
+
+  let error: string | null = null; // 소리·그리기 오류 (HUD 표시)
+  const guard = (fn: () => void) => {
+    // Pixi 티커는 예외가 한 번 나면 루프가 멈춘다 → 한 부분의 오류가 게임 전체를 멈추지 않게 막음
+    try {
+      fn();
+    } catch (e) {
+      if (!error) console.error(e);
+      error = String(e);
+    }
+  };
+
   app.ticker.add((ticker) => {
     const dt = ticker.deltaMS / 1000;
-    const fingerings = scheme.resolve(keys);
-    const midis = fingerings.map((f) => pitchOf(tuning, f));
-    let tone = bowTone(false, 0);
+    const now = clock.now;
+    const note = state === 'playing' || state === 'paused' ? noteAt(chart, now) : null;
 
-    if (state === 'playing') {
-      bow.update(dt);
-      tone = bowTone(bow.contact, bow.speedPx);
-      // Pixi 티커는 예외가 한 번 나면 루프가 멈춘다 → 소리 쪽 오류가 게임 전체를 멈추지 않게 막음
-      try {
-        voice?.update(fingerings, midis, tone);
-      } catch (e) {
-        if (!audioError) console.error(e);
-        audioError = String(e);
+    let fingerings: Fingering[];
+    let midis: number[];
+    let tone: BowTone = bowTone(false, 0);
+    let bowPosition = bow.position;
+    let bowContact = bow.contact;
+
+    if (autoplay && state === 'playing') {
+      // 모범 연주: 채보대로 짚고, 노트마다 활 방향을 바꿔 가며 켠다
+      fingerings = note ? [{ string: note.string, finger: note.finger }] : scheme.resolve(keys);
+      midis = note ? [note.midi] : fingerings.map((f) => pitchOf(tuning, f));
+      if (note) {
+        const i = chart.melody.indexOf(note);
+        const t = (now - note.time) / note.duration;
+        bowPosition = i % 2 === 0 ? 0.15 + 0.7 * t : 0.85 - 0.7 * t;
+        bowContact = true;
+        tone = AUTO_TONE;
+      } else {
+        bowContact = false;
+      }
+    } else {
+      fingerings = scheme.resolve(keys);
+      midis = fingerings.map((f) => pitchOf(tuning, f));
+      if (state === 'playing') {
+        bow.update(dt);
+        tone = bowTone(bow.contact, bow.speedPx);
+        bowPosition = bow.position;
+        bowContact = bow.contact;
       }
     }
 
-    try {
+    if (state === 'playing') {
+      guard(() => voice?.update(fingerings, midis, tone));
+      guard(() => accomp?.update(now, clock.rate));
+      if (now > chart.length + TAIL) finish();
+    }
+
+    guard(() =>
       player.update(layout, {
         dt,
         time: performance.now() / 1000,
         fingerings,
+        midis,
         soundGain: tone.gain,
-        bowPosition: bow.position,
-        bowContact: bow.contact,
-      });
-    } catch (e) {
-      if (!audioError) console.error(e);
-      audioError = String(e);
-    }
+        bowPosition,
+        bowContact,
+      }),
+    );
 
+    const next = chart.melody.find((n) => n.time > now);
+    const label = (n: typeof note) =>
+      n ? `${scheme.keyLabel(n) ?? '○'} (${STRINGS[n.string]}현 ${midiName(n.midi)})` : '-';
+    const beat = now / (60 / chart.bpm);
     hud.set({
       fps: Math.round(ticker.FPS),
-      state,
-      time: state === 'title' ? '-' : `${clock.now.toFixed(3)} (x${clock.rate})`,
-      audio: Tone.getContext().state,
+      state: autoplay ? `${state} · 자동 연주` : state,
+      time: state === 'title' ? '-' : `${now.toFixed(2)}s (x${clock.rate})`,
+      bar: beat < 0 ? '준비' : `${Math.floor(beat / chart.beatsPerBar) + 1}마디 ${Math.floor(beat % chart.beatsPerBar) + 1}박`,
+      note: label(note),
+      next: label(next ?? null),
       keys: keys.heldCodes().map((c) => c.replace('Key', '')).join(' ') || '-',
       finger: fingerings
         .map((f, i) => `${STRINGS[f.string]}${f.finger === 0 ? '○' : f.finger}→${midiName(midis[i])}`)
         .join('  '),
-      bow: bowBar(bow.position),
+      bow: bowBar(bowPosition),
       vel: `${Math.round(bow.speedPx)} px/s ${bow.velocity > 0.05 ? '다운' : bow.velocity < -0.05 ? '업' : ''}`,
-      contact: bow.contact ? '켜는 중' : '들림',
+      contact: bowContact ? '켜는 중' : '들림',
       tone: `${tone.quality} 음량${tone.gain.toFixed(2)} 센음색${tone.forte.toFixed(2)}`,
-      end: bow.atEnd ?? '-',
-      ...(audioError ? { error: audioError.slice(0, 80) } : {}),
+      ...(error ? { error: error.slice(0, 80) } : {}),
     });
   });
 }

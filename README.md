@@ -17,7 +17,7 @@ npm run dev
 |------------|-----|-----|-----|-----|
 | 키 없음 (○) | `G3` | `D4` | `A4` | `E5` |
 | 위 (1번)   | Q `A3` | W `E4` | E `B4` | R `F#5` |
-| 가운데 (2번) | A `B3` | S `F#4` | D `C#5` | F `G#5` |
+| 가운데 (2번) | A `B3` | S `F#4` | D `C#5` | F `G5` |
 | 아래 (3번) | Z `C#4` | X `G4` | C `D5` | V `A5` |
 
 키보드 위쪽 줄 = 화면의 지판 위쪽(너트 쪽) = 낮은 음. 아래 줄로 갈수록 높은 음.
@@ -28,6 +28,7 @@ npm run dev
   - 판정 중인 노트가 개방현 노트 → 채보의 그 개방음
   - 그 외 → 마지막으로 누른 열의 개방음 (운지 노트 중이면 틀린 음)
 - 음 배정은 D장조 기준. 곡마다 바꿀 수 있게 설정으로 둔다.
+- 조성 밖 음은 노트가 요구하는 키(손가락)를 누르면 악보의 정확한 음이 난다 — 같은 손가락을 반음 옮겨 짚는 것과 같다. 틀린 키면 기본 음.
 
 ### 오른손 — 활 (마우스)
 
@@ -61,6 +62,15 @@ npm run dev
   (모노, 어택 0.6초 + 음량이 가장 고른 3초 반복 구간, 음량 정규화)
 - 활 속도에 따라 p/f 샘플을 섞는다. 음량 변화 폭은 작게(최소 75%).
 
+## 곡과 반주
+
+- 채보: `src/songs/airOnTheGString.ts` (형식 설명은 `src/music/chart.ts`). 마디마다 박 수를 검사한다.
+- 참고 악보: [Mutopia #1534](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1534) "Air ('on the G string')" — Mike Blackstock 조판, Bach-Gesellschaft 기반, 퍼블릭 도메인. 선율=플루트 성부, 베이스·오르간=기타 성부(실음 높이).
+- 데모 편곡: 1~6마디 한 번, 꾸밈음 생략, 32분음표 둘은 16분음표 하나로, 둘째 끝맺음. ♩=54, 약 27초.
+- 반주: 첼로 섹션 피치카토(베이스) + 오르간(가운데 성부). VSCO 2 CE (CC0). 오르간은 Simon Dalzell(Ivy Audio) 녹음 — 출처 표기 권장(`public/samples/organ/Info-VSCO2CE-Organ.txt`).
+- 반주 샘플 가공: `node tools/prepare-accomp-samples.mjs <첼로 pizzT 폴더> <오르간 Quiet 폴더> public/samples`
+- `P` 키: 자동 연주(모범 연주) 켜기/끄기 — 채보 확인용.
+
 ## 기술 스택
 
 TypeScript · Vite · PixiJS v8 · Tone.js / Web Audio API · Pointer Lock API
@@ -71,6 +81,6 @@ TypeScript · Vite · PixiJS v8 · Tone.js / Web Audio API · Pointer Lock API
 1. 입력 (운지 상태, 활 위치·속도) ✓
 2. 바이올린 소리 합성 + 자유 연주 ✓
 3. 비주얼 (탑뷰 바이올린, 스틱맨, 손가락·팔 IK) ✓
-4. 채보·반주
+4. 채보·반주 ✓
 5. 노트 흐름·판정
 6. 마무리

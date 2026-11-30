@@ -9,6 +9,8 @@ export interface PlayerFrame {
   /** 초. 현 진동 애니메이션용 */
   time: number;
   fingerings: readonly Fingering[];
+  /** fingerings 와 같은 순서의 실제 음. 반음 옮겨 짚는 음이면 기본 배정과 다르다 */
+  midis: readonly number[];
   /** 0..1. 0이면 현이 안 떨린다 */
   soundGain: number;
   /** 활 위치 0(프로그)..1(팁) */
@@ -48,9 +50,10 @@ export class PlayerView {
     // ── 현 (짚은 곳~브리지가 떨림)
     const tailY = L.bridgeY + 28 * u;
     for (let s = 0; s < 4; s++) {
-      const fg = f.fingerings.find((x) => x.string === s);
+      const fi = f.fingerings.findIndex((x) => x.string === s);
+      const fg = fi >= 0 ? f.fingerings[fi] : undefined;
       const sounding = !!fg && f.soundGain > 0;
-      const stopY = fg && fg.finger > 0 ? L.stopY(this.semis(s, fg.finger)) : L.nutY;
+      const stopY = fg && fg.finger > 0 ? L.stopY(this.actualSemis(s, f.midis[fi])) : L.nutY;
       const w = (0.9 + s * -0.15 + 0.6) * u; // G현이 가장 굵다
       front.moveTo(L.stringX(s, L.nutY), L.nutY);
       if (sounding) {
@@ -73,7 +76,7 @@ export class PlayerView {
     front.ellipse(palm.x, palm.y, 20 * u, 36 * u).fill(PAPER).stroke({ width: line, color: INK });
     tube(front, [{ x: palm.x + 6 * u, y: palm.y + 22 * u }, { x: L.fbEdge(L.nutY).left + 3 * u, y: L.nutY + 30 * u }], 12 * u, line);
 
-    const targets = this.fingerTargets(L, f.fingerings);
+    const targets = this.fingerTargets(L, f.fingerings, f.midis);
     for (let i = 3; i >= 0; i--) {
       const knuckle: Pt = { x: palm.x + 14 * u, y: palm.y - 30 * u + i * 19 * u };
       const goal = targets[i]?.tip ?? { x: knuckle.x + 22 * u, y: knuckle.y + 6 * u };
@@ -136,31 +139,42 @@ export class PlayerView {
     }
   }
 
-  /** 현 s 의 손가락 n 이 개방현보다 몇 반음 위인지 */
+  /** 현 s 의 손가락 n 기본 자리가 개방현보다 몇 반음 위인지 */
   private semis(s: number, n: number): number {
     return this.tuning.pitches[s][n] - this.tuning.pitches[s][0];
   }
 
+  /** 현 s 에서 midi 음을 내는 자리가 개방현보다 몇 반음 위인지 */
+  private actualSemis(s: number, midi: number): number {
+    return midi - this.tuning.pitches[s][0];
+  }
+
   /**
    * 손가락별 목표 지점.
-   * - 그 손가락이 맨 위 운지인 현 → 그 자리 (여러 현이면 가운데: 한 손가락으로 두 현 짚기)
-   * - 더 높은 손가락을 짚은 현 → 아래 손가락도 자기 자리에 내려 둠 (실제 연주 습관)
+   * - 그 손가락이 맨 위 운지인 현 → 실제 음 자리 (여러 현이면 가운데: 한 손가락으로 두 현 짚기)
+   * - 더 높은 손가락을 짚은 현 → 아래 손가락도 기본 자리에 내려 둠 (실제 연주 습관)
    * - 4번(새끼)은 지금 운지 방식에선 안 씀
    */
-  private fingerTargets(L: Layout, fingerings: readonly Fingering[]): ({ tip: Pt } | null)[] {
+  private fingerTargets(
+    L: Layout,
+    fingerings: readonly Fingering[],
+    midis: readonly number[],
+  ): ({ tip: Pt } | null)[] {
     const out: ({ tip: Pt } | null)[] = [null, null, null, null];
     for (let n = 1; n <= 3; n++) {
-      let strings = fingerings.filter((x) => x.finger === n).map((x) => x.string as number);
-      if (strings.length === 0) strings = fingerings.filter((x) => x.finger > n).map((x) => x.string as number);
-      if (strings.length === 0) continue;
+      let picks = fingerings.flatMap((x, i) => (x.finger === n ? [{ s: x.string as number, semis: this.actualSemis(x.string, midis[i]) }] : []));
+      if (picks.length === 0) {
+        picks = fingerings.flatMap((x) => (x.finger > n ? [{ s: x.string as number, semis: this.semis(x.string, n) }] : []));
+      }
+      if (picks.length === 0) continue;
       let sx = 0;
       let sy = 0;
-      for (const s of strings) {
-        const y = L.stopY(this.semis(s, n)) - 4 * L.u; // 손끝은 짚는 점 바로 위(너트 쪽)
+      for (const { s, semis } of picks) {
+        const y = L.stopY(semis) - 4 * L.u; // 손끝은 짚는 점 바로 위(너트 쪽)
         sx += L.stringX(s, y);
         sy += y;
       }
-      out[n - 1] = { tip: { x: sx / strings.length, y: sy / strings.length } };
+      out[n - 1] = { tip: { x: sx / picks.length, y: sy / picks.length } };
     }
     return out;
   }

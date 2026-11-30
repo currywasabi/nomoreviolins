@@ -27,10 +27,10 @@ export class GameClock {
     return this.pausedSong !== null;
   }
 
-  /** 곡 시간 0부터 시작 */
-  start(): void {
+  /** 곡 시간 at(초)부터 시작. 음수면 곡 시작 전 준비 시간 */
+  start(at = 0): void {
     this.anchorAudio = this.audioNow;
-    this.anchorSong = 0;
+    this.anchorSong = at;
     this.pausedSong = null;
   }
 

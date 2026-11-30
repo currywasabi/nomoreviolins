@@ -16,6 +16,8 @@ export interface FingeringScheme {
   resolve(keys: KeyboardState): Fingering[];
   /** 눌린 키 없이 활을 켤 때 쓸 현을 바깥(채보 판정)에서 정해 줄 때 사용 */
   setOpenString(s: StringIndex): void;
+  /** 이 운지를 내려면 누를 키 표시(노트·HUD용). 개방현이면 null */
+  keyLabel(f: Fingering): string | null;
   reset(): void;
 }
 
@@ -60,6 +62,11 @@ export class GridScheme implements FingeringScheme {
 
   setOpenString(s: StringIndex): void {
     this.lastString = s;
+  }
+
+  keyLabel(f: Fingering): string | null {
+    if (f.finger === 0) return null;
+    return this.rows[f.finger - 1]?.[f.string]?.replace('Key', '') ?? null;
   }
 
   reset(): void {

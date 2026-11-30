@@ -1,0 +1,55 @@
+{
+  "source": "VSCO 2 Community Edition (CC0 1.0) — Cello Section, pizzT",
+  "samples": [
+    {
+      "file": "cello_pizz_E2_rr1.wav",
+      "midi": 40,
+      "rr": 1
+    },
+    {
+      "file": "cello_pizz_E2_rr2.wav",
+      "midi": 40,
+      "rr": 2
+    },
+    {
+      "file": "cello_pizz_G2_rr1.wav",
+      "midi": 43,
+      "rr": 1
+    },
+    {
+      "file": "cello_pizz_G2_rr2.wav",
+      "midi": 43,
+      "rr": 2
+    },
+    {
+      "file": "cello_pizz_B2_rr1.wav",
+      "midi": 47,
+      "rr": 1
+    },
+    {
+      "file": "cello_pizz_B2_rr2.wav",
+      "midi": 47,
+      "rr": 2
+    },
+    {
+      "file": "cello_pizz_D3_rr1.wav",
+      "midi": 50,
+      "rr": 1
+    },
+    {
+      "file": "cello_pizz_D3_rr2.wav",
+      "midi": 50,
+      "rr": 2
+    },
+    {
+      "file": "cello_pizz_F3_rr1.wav",
+      "midi": 53,
+      "rr": 1
+    },
+    {
+      "file": "cello_pizz_F3_rr2.wav",
+      "midi": 53,
+      "rr": 2
+    }
+  ]
+}

@@ -11,8 +11,9 @@ export interface Fingering {
 }
 
 /**
- * 곡별 음 배정: pitches[현][손가락] = MIDI 번호.
+ * 곡별 기본 음 배정: pitches[현][손가락] = MIDI 번호.
  * 운지 방식(키 → 현/손가락)과 분리되어 있어서 곡마다 조성에 맞게 바꿀 수 있다.
+ * 조성 밖 음은 채보에서 노트마다 정확한 음을 따로 지정한다(같은 손가락을 반음 옮겨 짚음).
  */
 export interface Tuning {
   name: string;
@@ -26,7 +27,7 @@ export const D_MAJOR_FIRST_POSITION: Tuning = {
     [55, 57, 59, 61], // G3 A3 B3 C#4
     [62, 64, 66, 67], // D4 E4 F#4 G4
     [69, 71, 73, 74], // A4 B4 C#5 D5
-    [76, 78, 80, 81], // E5 F#5 G#5 A5
+    [76, 78, 79, 81], // E5 F#5 G5 A5
   ],
 };
 
@@ -36,7 +37,16 @@ export function pitchOf(tuning: Tuning, f: Fingering): number {
 
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 export function midiName(midi: number): string {
-  return `${NAMES[midi % 12]}${Math.floor(midi / 12) - 1}`;
+  return `${NAMES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
+}
+
+/** "F#5", "Bb3", "C4" → MIDI 번호 */
+export function noteToMidi(name: string): number {
+  const m = /^([A-G])(#|b)?(-?\d)$/.exec(name);
+  if (!m) throw new Error(`bad note name: ${name}`);
+  const base = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1] as 'C'];
+  const acc = m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0;
+  return (Number(m[3]) + 1) * 12 + base + acc;
 }
 
 export function midiToHz(midi: number): number {

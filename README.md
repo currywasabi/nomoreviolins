@@ -86,4 +86,4 @@ TypeScript · Vite · PixiJS v8 · Tone.js / Web Audio API · Pointer Lock API
 3. 비주얼 (탑뷰 바이올린, 스틱맨, 손가락·팔 IK) ✓
 4. 채보·반주 ✓
 5. 노트 흐름·판정 ✓
-6. 마무리
+6. 마무리 — 조작법 안내 화면 ✓, 디버그 HUD 숨기기·배포 준비

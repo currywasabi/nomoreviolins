@@ -3,6 +3,7 @@ import * as Tone from 'tone';
 import { GameClock } from './game/clock';
 import { DebugHud } from './debug/hud';
 import { Overlay } from './ui/overlay';
+import { controlsGuide } from './ui/controlsGuide';
 import { SpeedButton } from './ui/speedButton';
 import { KeyboardState } from './input/keyboard';
 import { GRID_QAZ, type FingeringScheme } from './input/fingering';
@@ -94,7 +95,8 @@ async function boot(): Promise<void> {
     requestLock();
   });
   const titleSub = `${chart.title} — ${chart.composer}`;
-  overlay.show('No More Violins', '샘플 불러오는 중…');
+  const guide = controlsGuide(scheme, tuning);
+  overlay.show('No More Violins', '샘플 불러오는 중…', guide);
   const ctx = Tone.getContext().rawContext;
   const base = `${import.meta.env.BASE_URL}samples/`;
   Promise.all([
@@ -104,7 +106,7 @@ async function boot(): Promise<void> {
   ])
     .then(([v, c, o]) => {
       banks = { violin: v, cello: c, organ: o };
-      overlay.show('No More Violins', `${titleSub} · 클릭해서 시작 · P: 자동 연주`);
+      overlay.show('No More Violins', `${titleSub} · 클릭해서 시작`, guide);
     })
     .catch((e) => {
       console.error(e);
@@ -140,7 +142,7 @@ async function boot(): Promise<void> {
       bow.release();
       voice?.silence();
       accomp?.stopAll();
-      overlay.show('일시정지', '클릭해서 재개');
+      overlay.show('일시정지', '클릭해서 재개', controlsGuide(scheme, tuning, true));
     }
   });
 

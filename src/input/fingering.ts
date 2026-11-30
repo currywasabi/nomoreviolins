@@ -18,6 +18,8 @@ export interface FingeringScheme {
   setOpenString(s: StringIndex): void;
   /** 이 운지를 내려면 누를 키 표시(노트·HUD용). 개방현이면 null */
   keyLabel(f: Fingering): string | null;
+  /** 조작법 안내용 키 배치: 키보드 줄 순서(위→아래)대로 [키 글자, 운지] */
+  guideRows(): { label: string; fingering: Fingering }[][];
   reset(): void;
 }
 
@@ -62,6 +64,15 @@ export class GridScheme implements FingeringScheme {
 
   setOpenString(s: StringIndex): void {
     this.lastString = s;
+  }
+
+  guideRows(): { label: string; fingering: Fingering }[][] {
+    return this.rows.map((row, i) =>
+      row.map((code, s) => ({
+        label: code.replace('Key', ''),
+        fingering: { string: s as StringIndex, finger: (i + 1) as Finger },
+      })),
+    );
   }
 
   keyLabel(f: Fingering): string | null {

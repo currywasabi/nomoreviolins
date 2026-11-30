@@ -34,6 +34,30 @@ html, body {
 .overlay h1 { margin: 0; font-size: 60px; font-weight: 900; letter-spacing: 1px; }
 .overlay p { margin: 0; font-size: 20px; }
 
+/* 조작법 안내 */
+.guide { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: 8px; }
+.guide-keys { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.guide-row { display: flex; align-items: center; gap: 8px; }
+.guide-rowlabel { width: 92px; text-align: right; font-size: 14px; font-weight: 700; margin-right: 6px; }
+.guide-string { width: 58px; text-align: center; font-weight: 900; font-size: 16px; }
+.guide-key {
+  width: 52px;
+  height: 46px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--paper);
+  border: var(--line) solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.guide-key-open { border-style: dashed; box-shadow: none; }
+.guide-keylabel { font-size: 22px; font-weight: 900; line-height: 1; }
+.guide-keynote { font-size: 11px; margin-top: 3px; }
+.guide-tips { margin: 0; padding: 0; list-style: none; font-size: 16px; line-height: 1.7; text-align: left; }
+.guide-tips b { font-weight: 900; }
+
 .speed-btn {
   position: fixed;
   top: 14px;

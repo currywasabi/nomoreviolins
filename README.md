@@ -9,6 +9,10 @@ npm install
 npm run dev
 ```
 
+## 배포
+
+`main`에 push하면 GitHub Actions(`.github/workflows/deploy.yml`)가 빌드해서 GitHub Pages로 올린다. 빌드는 상대 경로(`vite.config.ts`의 `base: './'`)라 하위 경로에서도 동작한다.
+
 ## 조작 (확정안)
 
 ### 왼손 — 운지 (키보드, `KeyboardEvent.code` 기준)
@@ -86,4 +90,4 @@ TypeScript · Vite · PixiJS v8 · Tone.js / Web Audio API · Pointer Lock API
 3. 비주얼 (탑뷰 바이올린, 스틱맨, 손가락·팔 IK) ✓
 4. 채보·반주 ✓
 5. 노트 흐름·판정 ✓
-6. 마무리 — 조작법 안내 화면 ✓, 디버그 HUD 숨기기·배포 준비
+6. 마무리 — 조작법 안내 화면 ✓, 디버그 HUD 숨기기(H 키, `?debug`) ✓, GitHub Pages 배포 ✓

@@ -13,6 +13,8 @@ const LEGATO_FADE = 0.025;
 interface Layer {
   midi: number;
   sources: AudioBufferSourceNode[]; // [p, f]
+  /** 원음 → 목표 음 재생 속도 (sources와 같은 순서) */
+  baseRates: number[];
   pGain: GainNode;
   fGain: GainNode;
   gain: GainNode;
@@ -93,8 +95,9 @@ export class SampleVoice {
       const d = Math.min(1, Math.max(0, (tone.brightness - 0.35) / 0.65));
       layer.pGain.gain.setTargetAtTime(Math.cos((d * Math.PI) / 2), t, 0.03);
       layer.fGain.gain.setTargetAtTime(Math.sin((d * Math.PI) / 2), t, 0.03);
-      // 긁히면 음정이 내려감
-      for (const s of layer.sources) s.detune.setTargetAtTime(-40 * tone.scratch, t, 0.02);
+      // 긁히면 음정이 내려감 (Tone의 오디오 래퍼에는 detune이 없어서 재생 속도로 처리)
+      const flat = 2 ** ((-40 * tone.scratch) / 1200);
+      layer.sources.forEach((s, i) => s.playbackRate.setTargetAtTime(layer.baseRates[i] * flat, t, 0.02));
     }
 
     this.noiseBand.frequency.setTargetAtTime(Math.min(midiToHz(layer?.midi ?? midi) * 4, 6000), t, 0.02);
@@ -124,6 +127,7 @@ export class SampleVoice {
     pGain.connect(gain);
     fGain.connect(gain);
 
+    const baseRates: number[] = [];
     const sources = (['p', 'f'] as const).map((dyn) => {
       const s = this.bank.nearest(midi, dyn);
       const src = this.ctx.createBufferSource();
@@ -131,13 +135,15 @@ export class SampleVoice {
       src.loop = true;
       src.loopStart = s.loopStart;
       src.loopEnd = s.loopEnd;
-      src.playbackRate.value = 2 ** ((midi - s.midi) / 12);
+      const rate = 2 ** ((midi - s.midi) / 12);
+      src.playbackRate.value = rate;
+      baseRates.push(rate);
       src.connect(dyn === 'p' ? pGain : fGain);
       src.start(t, offset);
       return src;
     });
 
-    this.layer = { midi, sources, pGain, fGain, gain };
+    this.layer = { midi, sources, baseRates, pGain, fGain, gain };
   }
 
   private dropLayer(layer: Layer, fade: number): void {

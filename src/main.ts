@@ -92,6 +92,7 @@ async function boot(): Promise<void> {
     }
   });
 
+  let audioError: string | null = null;
   app.ticker.add((ticker) => {
     const dt = ticker.deltaMS / 1000;
     const fingerings = scheme.resolve(keys);
@@ -101,7 +102,13 @@ async function boot(): Promise<void> {
     if (state === 'playing') {
       bow.update(dt);
       tone = bowTone(bow.contact, bow.speed);
-      voice?.update(fingerings, midis, tone);
+      // Pixi 티커는 예외가 한 번 나면 루프가 멈춘다 → 소리 쪽 오류가 게임 전체를 멈추지 않게 막음
+      try {
+        voice?.update(fingerings, midis, tone);
+      } catch (e) {
+        if (!audioError) console.error(e);
+        audioError = String(e);
+      }
     }
 
     hud.set({
@@ -118,6 +125,7 @@ async function boot(): Promise<void> {
       contact: bow.contact ? '켜는 중' : '들림',
       tone: `${tone.quality} 음량${tone.gain.toFixed(2)} 긁힘${tone.scratch.toFixed(2)}`,
       end: bow.atEnd ?? '-',
+      ...(audioError ? { error: audioError.slice(0, 80) } : {}),
     });
   });
 }

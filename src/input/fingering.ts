@@ -1,0 +1,74 @@
+import type { Finger, Fingering, StringIndex } from '../music/pitch';
+import type { KeyboardState } from './keyboard';
+
+/**
+ * 운지 방식. 눌린 키 → (현, 손가락)을 정한다.
+ * 키 배치를 바꾸려면 이 인터페이스의 구현만 새로 만들어 끼우면 된다.
+ */
+export interface FingeringScheme {
+  readonly id: string;
+  /** 이 방식이 쓰는 키(KeyboardEvent.code) */
+  readonly codes: readonly string[];
+  /** 매 프레임 호출. 아무 키도 안 눌렸으면 개방현(finger 0)을 돌려준다. */
+  resolve(keys: KeyboardState): Fingering;
+  /** 눌린 키 없이 활을 켤 때 쓸 현을 바깥(채보 판정)에서 정해 줄 때 사용 */
+  setOpenString(s: StringIndex): void;
+  reset(): void;
+}
+
+/**
+ * 격자 방식: 열 = 현(G D A E), 줄 = 손가락.
+ * - 같은 열에서 여러 키 → 가장 높은 손가락
+ * - 여러 열 → 가장 최근에 누른 열
+ * - 키 없음 → 마지막으로 누른 열의 개방현
+ */
+export class GridScheme implements FingeringScheme {
+  readonly id = 'grid';
+  readonly codes: readonly string[];
+  private lastString: StringIndex = 0;
+
+  /** rows[손가락-1][현] = code */
+  constructor(private readonly rows: readonly (readonly string[])[]) {
+    this.codes = rows.flat();
+  }
+
+  resolve(keys: KeyboardState): Fingering {
+    let best: Fingering | null = null;
+    let bestOrder = 0;
+    for (let s = 0; s < 4; s++) {
+      let finger = 0;
+      let colOrder = 0;
+      this.rows.forEach((row, i) => {
+        const o = keys.order(row[s]);
+        if (o > 0) {
+          finger = Math.max(finger, i + 1);
+          colOrder = Math.max(colOrder, o);
+        }
+      });
+      if (colOrder > bestOrder) {
+        bestOrder = colOrder;
+        best = { string: s as StringIndex, finger: finger as Finger };
+      }
+    }
+    if (best) {
+      this.lastString = best.string;
+      return best;
+    }
+    return { string: this.lastString, finger: 0 };
+  }
+
+  setOpenString(s: StringIndex): void {
+    this.lastString = s;
+  }
+
+  reset(): void {
+    this.lastString = 0;
+  }
+}
+
+/** 확정안: Z줄=1번, A줄=2번, Q줄=3번 / 열 = G D A E */
+export const GRID_QAZ = new GridScheme([
+  ['KeyZ', 'KeyX', 'KeyC', 'KeyV'],
+  ['KeyA', 'KeyS', 'KeyD', 'KeyF'],
+  ['KeyQ', 'KeyW', 'KeyE', 'KeyR'],
+]);

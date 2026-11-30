@@ -3,6 +3,10 @@ import * as Tone from 'tone';
 import { GameClock } from './game/clock';
 import { DebugHud } from './debug/hud';
 import { Overlay } from './ui/overlay';
+import { KeyboardState } from './input/keyboard';
+import { GRID_QAZ, type FingeringScheme } from './input/fingering';
+import { Bow } from './input/bow';
+import { D_MAJOR_FIRST_POSITION, STRINGS, midiName, pitchOf } from './music/pitch';
 
 type State = 'title' | 'playing' | 'paused';
 
@@ -13,7 +17,7 @@ async function boot(): Promise<void> {
   await app.init({ resizeTo: window, background: '#1b1712', antialias: true });
   root.appendChild(app.canvas);
 
-  // 0단계 자리표시: 화면 좌측에 바이올린이 놓일 영역만 표시
+  // 자리표시: 화면 좌측 바이올린 영역 (3단계에서 교체)
   const placeholder = new Graphics();
   app.stage.addChild(placeholder);
   const drawPlaceholder = () => {
@@ -28,6 +32,11 @@ async function boot(): Promise<void> {
 
   const clock = new GameClock();
   const hud = new DebugHud(document.body);
+  const keys = new KeyboardState();
+  const scheme: FingeringScheme = GRID_QAZ;
+  keys.watch(scheme.codes);
+  const tuning = D_MAJOR_FIRST_POSITION;
+  const bow = new Bow(app.canvas);
   let state: State = 'title';
 
   const requestLock = () => {
@@ -50,19 +59,36 @@ async function boot(): Promise<void> {
     } else if (state === 'playing') {
       state = 'paused';
       clock.pause();
+      keys.clear();
+      bow.release();
       overlay.show('일시정지', '클릭해서 재개');
     }
   });
 
   app.ticker.add((ticker) => {
+    const dt = ticker.deltaMS / 1000;
+    if (state === 'playing') bow.update(dt);
+    const f = scheme.resolve(keys);
+
     hud.set({
       fps: Math.round(ticker.FPS),
       state,
       time: state === 'title' ? '-' : clock.now.toFixed(3),
       audio: Tone.getContext().state,
       lock: document.pointerLockElement === app.canvas ? 'on' : 'off',
+      keys: keys.heldCodes().map((c) => c.replace('Key', '')).join(' ') || '-',
+      finger: `${STRINGS[f.string]}현 ${f.finger === 0 ? '○' : f.finger + '번'} → ${midiName(pitchOf(tuning, f))}`,
+      bow: bowBar(bow.position),
+      vel: `${bow.velocity >= 0 ? '+' : ''}${bow.velocity.toFixed(2)} /s ${bow.velocity > 0.05 ? '다운' : bow.velocity < -0.05 ? '업' : ''}`,
+      contact: bow.contact ? '켜는 중' : '들림',
+      end: bow.atEnd ?? '-',
     });
   });
+}
+
+function bowBar(p: number, width = 20): string {
+  const i = Math.round(p * width);
+  return '[' + '-'.repeat(i) + '|' + '-'.repeat(width - i) + ']';
 }
 
 boot();

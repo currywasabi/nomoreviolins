@@ -67,9 +67,12 @@ export class GridScheme implements FingeringScheme {
   }
 }
 
-/** 확정안: Z줄=1번, A줄=2번, Q줄=3번 / 열 = G D A E */
+/**
+ * 확정안: Q줄=1번, A줄=2번, Z줄=3번 / 열 = G D A E
+ * 화면에서 지판 위쪽(너트)이 낮은 음이라 키보드 위쪽 줄도 낮은 음
+ */
 export const GRID_QAZ = new GridScheme([
-  ['KeyZ', 'KeyX', 'KeyC', 'KeyV'],
-  ['KeyA', 'KeyS', 'KeyD', 'KeyF'],
   ['KeyQ', 'KeyW', 'KeyE', 'KeyR'],
+  ['KeyA', 'KeyS', 'KeyD', 'KeyF'],
+  ['KeyZ', 'KeyX', 'KeyC', 'KeyV'],
 ]);

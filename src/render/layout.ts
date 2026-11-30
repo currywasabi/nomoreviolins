@@ -64,7 +64,7 @@ export function computeLayout(width: number, height: number): Layout {
     bridgeY,
     bodyBottomY,
     bowY: fbEndY + (bridgeY - fbEndY) * 0.55,
-    bowLength: 600 * u,
+    bowLength: 420 * u,
     head,
     leftShoulder: { x: head.x - 140 * u, y: head.y + 25 * u },
     rightShoulder: { x: head.x + 140 * u, y: head.y + 25 * u },

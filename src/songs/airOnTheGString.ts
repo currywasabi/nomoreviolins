@@ -17,7 +17,7 @@ import { D_MAJOR_FIRST_POSITION } from '../music/pitch';
 export const AIR_ON_THE_G_STRING: SongDef = {
   title: 'Air (G선상의 아리아)',
   composer: 'J.S. Bach · BWV 1068',
-  bpm: 54,
+  bpm: 32.4, // 54의 60% (게임용으로 느리게)
   beatsPerBar: 4,
   tuning: D_MAJOR_FIRST_POSITION,
   melody: `

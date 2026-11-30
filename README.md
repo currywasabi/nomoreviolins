@@ -69,7 +69,7 @@ npm run dev
 
 - 채보: `src/songs/airOnTheGString.ts` (형식 설명은 `src/music/chart.ts`). 마디마다 박 수를 검사한다.
 - 참고 악보: [Mutopia #1534](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1534) "Air ('on the G string')" — Mike Blackstock 조판, Bach-Gesellschaft 기반, 퍼블릭 도메인. 선율=플루트 성부, 베이스·오르간=기타 성부(실음 높이).
-- 데모 편곡: 1~6마디 한 번, 꾸밈음 생략, 32분음표 둘은 16분음표 하나로, 둘째 끝맺음. ♩=54, 약 27초.
+- 데모 편곡: 1~6마디 한 번, 꾸밈음 생략, 32분음표 둘은 16분음표 하나로, 둘째 끝맺음. ♩=32.4(원래 생각한 54의 60%), 약 44초.
 - 반주: 첼로 섹션 피치카토(베이스) + 오르간(가운데 성부). VSCO 2 CE (CC0). 오르간은 Simon Dalzell(Ivy Audio) 녹음 — 출처 표기 권장(`public/samples/organ/Info-VSCO2CE-Organ.txt`).
 - 반주 샘플 가공: `node tools/prepare-accomp-samples.mjs <첼로 pizzT 폴더> <오르간 Quiet 폴더> public/samples`
 - `P` 키: 자동 연주(모범 연주) 켜기/끄기 — 채보 확인용.

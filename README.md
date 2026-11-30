@@ -51,6 +51,13 @@ npm run dev
 
 바흐 「G선상의 아리아」(BWV 1068 Air) 앞 8마디, 1포지션 4현 편곡. 악보·반주는 직접 입력/합성 (원곡은 퍼블릭 도메인).
 
+## 음원
+
+- 바이올린: [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) Solo Violin · Arco Vib (CC0 1.0, 상업 이용 가능). 라이선스 원문: `public/samples/violin/LICENSE-VSCO2CE.txt`
+- 가공: `node tools/prepare-violin-samples.mjs <원본 WAV 폴더> public/samples/violin`
+  (모노, 어택 0.6초 + 음량이 가장 고른 3초 반복 구간, 음량 정규화)
+- 활 속도에 따라 p/f 샘플을 섞고, 긁힘은 잡음·찌그러짐·음정 내려감을 덧씌운다.
+
 ## 기술 스택
 
 TypeScript · Vite · PixiJS v8 · Tone.js / Web Audio API · Pointer Lock API

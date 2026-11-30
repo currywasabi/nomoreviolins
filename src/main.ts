@@ -10,6 +10,7 @@ import { Bow } from './input/bow';
 import { D_MAJOR_FIRST_POSITION, STRINGS, midiName, pitchOf } from './music/pitch';
 import { bowTone } from './audio/bowTone';
 import { ViolinStrings } from './audio/violinStrings';
+import { SampleBank } from './audio/sampleBank';
 
 type State = 'title' | 'playing' | 'paused';
 
@@ -51,14 +52,25 @@ async function boot(): Promise<void> {
     Promise.resolve(app.canvas.requestPointerLock()).catch(() => {});
   };
 
+  let bank: SampleBank | null = null;
   const overlay = new Overlay(document.body, async () => {
+    if (!bank) return; // 샘플을 다 불러오기 전엔 시작 안 함
     if (state === 'title') {
       await Tone.start(); // 사용자 제스처 안에서 오디오 활성화
-      voice ??= new ViolinStrings();
+      voice ??= new ViolinStrings(bank);
     }
     requestLock();
   });
-  overlay.show('No More Violins', '클릭해서 시작');
+  overlay.show('No More Violins', '바이올린 샘플 불러오는 중…');
+  SampleBank.load(Tone.getContext().rawContext, `${import.meta.env.BASE_URL}samples/violin/`)
+    .then((b) => {
+      bank = b;
+      overlay.show('No More Violins', '클릭해서 시작');
+    })
+    .catch((e) => {
+      console.error(e);
+      overlay.show('No More Violins', '샘플을 불러오지 못했습니다 (콘솔 확인)');
+    });
 
   // 곡 템포 배속. 커서가 보이는 시작/일시정지 화면에서 누를 수 있다.
   new SpeedButton(document.body, (rate) => clock.setRate(rate));

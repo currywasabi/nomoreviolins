@@ -1,5 +1,7 @@
+import * as Tone from 'tone';
 import type { BowTone } from './bowTone';
-import { ViolinVoice } from './violinVoice';
+import type { SampleBank } from './sampleBank';
+import { SampleVoice } from './sampleVoice';
 import type { Fingering } from '../music/pitch';
 
 /**
@@ -7,7 +9,15 @@ import type { Fingering } from '../music/pitch';
  * 동시에 울리는 음이 많아질수록 한 음당 음량을 줄여 전체 크기를 비슷하게 유지한다.
  */
 export class ViolinStrings {
-  private readonly voices = [0, 1, 2, 3].map(() => new ViolinVoice());
+  private readonly voices: SampleVoice[];
+
+  constructor(bank: SampleBank, masterVolume = 0.8) {
+    const ctx = Tone.getContext().rawContext as unknown as AudioContext;
+    const master = ctx.createGain();
+    master.gain.value = masterVolume;
+    master.connect(ctx.destination);
+    this.voices = [0, 1, 2, 3].map(() => new SampleVoice(ctx, bank, master));
+  }
 
   update(fingerings: readonly Fingering[], midis: readonly number[], tone: BowTone): void {
     const scale = 1 / Math.sqrt(fingerings.length);

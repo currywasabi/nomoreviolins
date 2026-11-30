@@ -1,0 +1,145 @@
+{
+  "source": "VSCO 2 Community Edition (CC0 1.0) — Solo Violin, Arco Vib",
+  "samples": [
+    {
+      "file": "vln_G3_p.wav",
+      "midi": 55,
+      "dynamic": "p",
+      "loopStart": 0.6,
+      "loopEnd": 3.6
+    },
+    {
+      "file": "vln_G3_f.wav",
+      "midi": 55,
+      "dynamic": "f",
+      "loopStart": 0.6,
+      "loopEnd": 3.6
+    },
+    {
+      "file": "vln_A3_p.wav",
+      "midi": 57,
+      "dynamic": "p",
+      "loopStart": 0.6,
+      "loopEnd": 3.6
+    },
+    {
+      "file": "vln_A3_f.wav",
+      "midi": 57,
+      "dynamic": "f",
+      "loopStart": 0.6,
+      "loopEnd": 3.6
+    },
+    {
+      "file": "vln_C4_p.wav",
+      "midi": 60,
+      "dynamic": "p",
+      "loopStart": 0.6,
+      "loopEnd": 3.6
+    },
+    {
+      "file": "vln_C4_f.wav",
+      "midi": 60,
+      "dynamic": "f",
+      "loopStart": 0.6,
+      "loopEnd": 3.6
+    },
+    {
+      "file": "vln_E4_p.wav",
+      "midi": 64,
+      "dynamic": "p",
+      "loopStart": 0.6,
+      "loopEnd": 3.6
+    },
+    {
+      "file": "vln_E4_f.wav",
+      "midi": 64,
+      "dynamic": "f",
+      "loopStart": 0.6,
+      "loopEnd": 3.6
+    },
+    {
+      "file": "vln_G4_p.wav",
+      "midi": 67,
+      "dynamic": "p",
+      "loopStart": 0.6,
+      "loopEnd": 3.6
+    },
+    {
+      "file": "vln_G4_f.wav",
+      "midi": 67,
+      "dynamic": "f",
+      "loopStart": 0.6,
+      "loopEnd": 3.6
+    },
+    {
+      "file": "vln_A4_p.wav",
+      "midi": 69,
+      "dynamic": "p",
+      "loopStart": 0.6,
+      "loopEnd": 3.6
+    },
+    {
+      "file": "vln_A4_f.wav",
+      "midi": 69,
+      "dynamic": "f",
+      "loopStart": 0.6,
+      "loopEnd": 3.6
+    },
+    {
+      "file": "vln_C5_p.wav",
+      "midi": 72,
+      "dynamic": "p",
+      "loopStart": 0.6,
+      "loopEnd": 3.6
+    },
+    {
+      "file": "vln_C5_f.wav",
+      "midi": 72,
+      "dynamic": "f",
+      "loopStart": 0.6,
+      "loopEnd": 3.6
+    },
+    {
+      "file": "vln_E5_p.wav",
+      "midi": 76,
+      "dynamic": "p",
+      "loopStart": 0.6,
+      "loopEnd": 3.6
+    },
+    {
+      "file": "vln_E5_f.wav",
+      "midi": 76,
+      "dynamic": "f",
+      "loopStart": 0.6,
+      "loopEnd": 3.6
+    },
+    {
+      "file": "vln_G5_p.wav",
+      "midi": 79,
+      "dynamic": "p",
+      "loopStart": 0.6,
+      "loopEnd": 3.6
+    },
+    {
+      "file": "vln_G5_f.wav",
+      "midi": 79,
+      "dynamic": "f",
+      "loopStart": 0.6,
+      "loopEnd": 3.6
+    },
+    {
+      "file": "vln_A5_p.wav",
+      "midi": 81,
+      "dynamic": "p",
+      "loopStart": 0.6,
+      "loopEnd": 3.6
+    },
+    {
+      "file": "vln_A5_f.wav",
+      "midi": 81,
+      "dynamic": "f",
+      "loopStart": 0.6,
+      "loopEnd": 3.6
+    }
+  ]
+}

@@ -2,15 +2,18 @@ import type { Finger, Fingering, StringIndex } from '../music/pitch';
 import type { KeyboardState } from './keyboard';
 
 /**
- * 운지 방식. 눌린 키 → (현, 손가락)을 정한다.
+ * 운지 방식. 눌린 키 → 현마다의 (현, 손가락)을 정한다.
  * 키 배치를 바꾸려면 이 인터페이스의 구현만 새로 만들어 끼우면 된다.
  */
 export interface FingeringScheme {
   readonly id: string;
   /** 이 방식이 쓰는 키(KeyboardEvent.code) */
   readonly codes: readonly string[];
-  /** 매 프레임 호출. 아무 키도 안 눌렸으면 개방현(finger 0)을 돌려준다. */
-  resolve(keys: KeyboardState): Fingering;
+  /**
+   * 매 프레임 호출. 지금 울릴 현들의 운지를 현 번호 순으로 돌려준다(현마다 최대 1개).
+   * 아무 키도 안 눌렸으면 개방현 1개(finger 0)를 돌려준다. 빈 배열은 없다.
+   */
+  resolve(keys: KeyboardState): Fingering[];
   /** 눌린 키 없이 활을 켤 때 쓸 현을 바깥(채보 판정)에서 정해 줄 때 사용 */
   setOpenString(s: StringIndex): void;
   reset(): void;
@@ -19,7 +22,7 @@ export interface FingeringScheme {
 /**
  * 격자 방식: 열 = 현(G D A E), 줄 = 손가락.
  * - 같은 열에서 여러 키 → 가장 높은 손가락
- * - 여러 열 → 가장 최근에 누른 열
+ * - 여러 열 → 열마다 동시에 울림(더블스톱, 최대 4음)
  * - 키 없음 → 마지막으로 누른 열의 개방현
  */
 export class GridScheme implements FingeringScheme {
@@ -32,9 +35,9 @@ export class GridScheme implements FingeringScheme {
     this.codes = rows.flat();
   }
 
-  resolve(keys: KeyboardState): Fingering {
-    let best: Fingering | null = null;
-    let bestOrder = 0;
+  resolve(keys: KeyboardState): Fingering[] {
+    const out: Fingering[] = [];
+    let latestOrder = 0;
     for (let s = 0; s < 4; s++) {
       let finger = 0;
       let colOrder = 0;
@@ -45,16 +48,14 @@ export class GridScheme implements FingeringScheme {
           colOrder = Math.max(colOrder, o);
         }
       });
-      if (colOrder > bestOrder) {
-        bestOrder = colOrder;
-        best = { string: s as StringIndex, finger: finger as Finger };
+      if (colOrder === 0) continue;
+      out.push({ string: s as StringIndex, finger: finger as Finger });
+      if (colOrder > latestOrder) {
+        latestOrder = colOrder;
+        this.lastString = s as StringIndex;
       }
     }
-    if (best) {
-      this.lastString = best.string;
-      return best;
-    }
-    return { string: this.lastString, finger: 0 };
+    return out.length > 0 ? out : [{ string: this.lastString, finger: 0 }];
   }
 
   setOpenString(s: StringIndex): void {

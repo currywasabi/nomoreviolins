@@ -120,7 +120,10 @@ export class ViolinVoice {
   }
 
   silence(): void {
-    this.out.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03);
+    const t = this.ctx.currentTime;
+    this.heldSince = t; // 다시 울릴 때 비브라토는 처음부터
+    this.vibratoDepth.gain.setTargetAtTime(0, t, 0.05);
+    this.out.gain.setTargetAtTime(0, t, 0.03);
   }
 }
 

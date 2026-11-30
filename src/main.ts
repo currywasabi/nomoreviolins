@@ -9,7 +9,7 @@ import { GRID_QAZ, type FingeringScheme } from './input/fingering';
 import { Bow } from './input/bow';
 import { D_MAJOR_FIRST_POSITION, STRINGS, midiName, pitchOf } from './music/pitch';
 import { bowTone } from './audio/bowTone';
-import { ViolinVoice } from './audio/violinVoice';
+import { ViolinStrings } from './audio/violinStrings';
 
 type State = 'title' | 'playing' | 'paused';
 
@@ -43,7 +43,7 @@ async function boot(): Promise<void> {
   keys.watch(scheme.codes);
   const tuning = D_MAJOR_FIRST_POSITION;
   const bow = new Bow(app.canvas);
-  let voice: ViolinVoice | null = null; // 오디오 활성화 뒤에 만든다
+  let voice: ViolinStrings | null = null; // 오디오 활성화 뒤에 만든다
   let state: State = 'title';
 
   const requestLock = () => {
@@ -54,7 +54,7 @@ async function boot(): Promise<void> {
   const overlay = new Overlay(document.body, async () => {
     if (state === 'title') {
       await Tone.start(); // 사용자 제스처 안에서 오디오 활성화
-      voice ??= new ViolinVoice();
+      voice ??= new ViolinStrings();
     }
     requestLock();
   });
@@ -82,14 +82,14 @@ async function boot(): Promise<void> {
 
   app.ticker.add((ticker) => {
     const dt = ticker.deltaMS / 1000;
-    const f = scheme.resolve(keys);
-    const midi = pitchOf(tuning, f);
+    const fingerings = scheme.resolve(keys);
+    const midis = fingerings.map((f) => pitchOf(tuning, f));
     let tone = bowTone(false, 0);
 
     if (state === 'playing') {
       bow.update(dt);
       tone = bowTone(bow.contact, bow.speed);
-      voice?.update(midi, tone);
+      voice?.update(fingerings, midis, tone);
     }
 
     hud.set({
@@ -98,7 +98,9 @@ async function boot(): Promise<void> {
       time: state === 'title' ? '-' : `${clock.now.toFixed(3)} (x${clock.rate})`,
       audio: Tone.getContext().state,
       keys: keys.heldCodes().map((c) => c.replace('Key', '')).join(' ') || '-',
-      finger: `${STRINGS[f.string]}현 ${f.finger === 0 ? '○' : f.finger + '번'} → ${midiName(midi)}`,
+      finger: fingerings
+        .map((f, i) => `${STRINGS[f.string]}${f.finger === 0 ? '○' : f.finger}→${midiName(midis[i])}`)
+        .join('  '),
       bow: bowBar(bow.position),
       vel: `${bow.velocity >= 0 ? '+' : ''}${bow.velocity.toFixed(2)} /s ${bow.velocity > 0.05 ? '다운' : bow.velocity < -0.05 ? '업' : ''}`,
       contact: bow.contact ? '켜는 중' : '들림',

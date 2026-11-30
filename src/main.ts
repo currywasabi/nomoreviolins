@@ -1,4 +1,4 @@
-import { Application, Graphics } from 'pixi.js';
+import { Application } from 'pixi.js';
 import * as Tone from 'tone';
 import { GameClock } from './game/clock';
 import { DebugHud } from './debug/hud';
@@ -12,10 +12,12 @@ import { bowTone } from './audio/bowTone';
 import { ViolinStrings } from './audio/violinStrings';
 import { SampleBank } from './audio/sampleBank';
 
-type State = 'title' | 'playing' | 'paused';
+import { computeLayout } from './render/layout';
+import { ViolinView } from './render/violinView';
+import { PlayerView } from './render/playerView';
+import { PAPER } from './render/style';
 
-const PAPER = 0xffffff;
-const INK = 0x111111;
+type State = 'title' | 'playing' | 'paused';
 
 async function boot(): Promise<void> {
   const root = document.getElementById('app')!;
@@ -24,25 +26,24 @@ async function boot(): Promise<void> {
   await app.init({ resizeTo: window, background: PAPER, antialias: true });
   root.appendChild(app.canvas);
 
-  // 자리표시: 화면 좌측 바이올린 영역 (3단계에서 교체)
-  const placeholder = new Graphics();
-  app.stage.addChild(placeholder);
-  const drawPlaceholder = () => {
-    const w = Math.min(260, app.screen.width * 0.3);
-    placeholder
-      .clear()
-      .roundRect(40, 40, w, app.screen.height - 80, 18)
-      .stroke({ color: INK, width: 3 });
-  };
-  drawPlaceholder();
-  app.renderer.on('resize', drawPlaceholder);
+  const tuning = D_MAJOR_FIRST_POSITION;
+
+  // 탑뷰: 몸통·왼팔 → 바이올린 → 현·왼손·활·오른팔·머리
+  const violin = new ViolinView();
+  const player = new PlayerView(tuning);
+  app.stage.addChild(player.back, violin.g, player.front);
+  let layout = computeLayout(app.screen.width, app.screen.height);
+  violin.draw(layout);
+  app.renderer.on('resize', () => {
+    layout = computeLayout(app.screen.width, app.screen.height);
+    violin.draw(layout);
+  });
 
   const clock = new GameClock();
   const hud = new DebugHud(document.body);
   const keys = new KeyboardState();
   const scheme: FingeringScheme = GRID_QAZ;
   keys.watch(scheme.codes);
-  const tuning = D_MAJOR_FIRST_POSITION;
   const bow = new Bow(app.canvas);
   let voice: ViolinStrings | null = null; // 오디오 활성화 뒤에 만든다
   let state: State = 'title';
@@ -92,7 +93,7 @@ async function boot(): Promise<void> {
     }
   });
 
-  let audioError: string | null = null;
+  let audioError: string | null = null; // 소리·그리기 오류 (HUD 표시)
   app.ticker.add((ticker) => {
     const dt = ticker.deltaMS / 1000;
     const fingerings = scheme.resolve(keys);
@@ -109,6 +110,20 @@ async function boot(): Promise<void> {
         if (!audioError) console.error(e);
         audioError = String(e);
       }
+    }
+
+    try {
+      player.update(layout, {
+        dt,
+        time: performance.now() / 1000,
+        fingerings,
+        soundGain: tone.gain,
+        bowPosition: bow.position,
+        bowContact: bow.contact,
+      });
+    } catch (e) {
+      if (!audioError) console.error(e);
+      audioError = String(e);
     }
 
     hud.set({

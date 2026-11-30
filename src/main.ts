@@ -3,18 +3,24 @@ import * as Tone from 'tone';
 import { GameClock } from './game/clock';
 import { DebugHud } from './debug/hud';
 import { Overlay } from './ui/overlay';
+import { SpeedButton } from './ui/speedButton';
 import { KeyboardState } from './input/keyboard';
 import { GRID_QAZ, type FingeringScheme } from './input/fingering';
 import { Bow } from './input/bow';
 import { D_MAJOR_FIRST_POSITION, STRINGS, midiName, pitchOf } from './music/pitch';
+import { bowTone } from './audio/bowTone';
+import { ViolinVoice } from './audio/violinVoice';
 
 type State = 'title' | 'playing' | 'paused';
+
+const PAPER = 0xffffff;
+const INK = 0x111111;
 
 async function boot(): Promise<void> {
   const root = document.getElementById('app')!;
 
   const app = new Application();
-  await app.init({ resizeTo: window, background: '#1b1712', antialias: true });
+  await app.init({ resizeTo: window, background: PAPER, antialias: true });
   root.appendChild(app.canvas);
 
   // 자리표시: 화면 좌측 바이올린 영역 (3단계에서 교체)
@@ -24,8 +30,8 @@ async function boot(): Promise<void> {
     const w = Math.min(260, app.screen.width * 0.3);
     placeholder
       .clear()
-      .rect(40, 40, w, app.screen.height - 80)
-      .stroke({ color: 0x8a6a45, width: 2, alpha: 0.6 });
+      .roundRect(40, 40, w, app.screen.height - 80, 18)
+      .stroke({ color: INK, width: 3 });
   };
   drawPlaceholder();
   app.renderer.on('resize', drawPlaceholder);
@@ -37,6 +43,7 @@ async function boot(): Promise<void> {
   keys.watch(scheme.codes);
   const tuning = D_MAJOR_FIRST_POSITION;
   const bow = new Bow(app.canvas);
+  let voice: ViolinVoice | null = null; // 오디오 활성화 뒤에 만든다
   let state: State = 'title';
 
   const requestLock = () => {
@@ -45,15 +52,22 @@ async function boot(): Promise<void> {
   };
 
   const overlay = new Overlay(document.body, async () => {
-    if (state === 'title') await Tone.start(); // 사용자 제스처 안에서 오디오 활성화
+    if (state === 'title') {
+      await Tone.start(); // 사용자 제스처 안에서 오디오 활성화
+      voice ??= new ViolinVoice();
+    }
     requestLock();
   });
   overlay.show('No More Violins', '클릭해서 시작');
+
+  // 곡 템포 배속. 커서가 보이는 시작/일시정지 화면에서 누를 수 있다.
+  new SpeedButton(document.body, (rate) => clock.setRate(rate));
 
   document.addEventListener('pointerlockchange', () => {
     const locked = document.pointerLockElement === app.canvas;
     if (locked) {
       if (state === 'paused') clock.resume();
+      else clock.start();
       state = 'playing';
       overlay.hide();
     } else if (state === 'playing') {
@@ -61,26 +75,34 @@ async function boot(): Promise<void> {
       clock.pause();
       keys.clear();
       bow.release();
+      voice?.silence();
       overlay.show('일시정지', '클릭해서 재개');
     }
   });
 
   app.ticker.add((ticker) => {
     const dt = ticker.deltaMS / 1000;
-    if (state === 'playing') bow.update(dt);
     const f = scheme.resolve(keys);
+    const midi = pitchOf(tuning, f);
+    let tone = bowTone(false, 0);
+
+    if (state === 'playing') {
+      bow.update(dt);
+      tone = bowTone(bow.contact, bow.speed);
+      voice?.update(midi, tone);
+    }
 
     hud.set({
       fps: Math.round(ticker.FPS),
       state,
-      time: state === 'title' ? '-' : clock.now.toFixed(3),
+      time: state === 'title' ? '-' : `${clock.now.toFixed(3)} (x${clock.rate})`,
       audio: Tone.getContext().state,
-      lock: document.pointerLockElement === app.canvas ? 'on' : 'off',
       keys: keys.heldCodes().map((c) => c.replace('Key', '')).join(' ') || '-',
-      finger: `${STRINGS[f.string]}현 ${f.finger === 0 ? '○' : f.finger + '번'} → ${midiName(pitchOf(tuning, f))}`,
+      finger: `${STRINGS[f.string]}현 ${f.finger === 0 ? '○' : f.finger + '번'} → ${midiName(midi)}`,
       bow: bowBar(bow.position),
       vel: `${bow.velocity >= 0 ? '+' : ''}${bow.velocity.toFixed(2)} /s ${bow.velocity > 0.05 ? '다운' : bow.velocity < -0.05 ? '업' : ''}`,
       contact: bow.contact ? '켜는 중' : '들림',
+      tone: `${tone.quality} 음량${tone.gain.toFixed(2)} 긁힘${tone.scratch.toFixed(2)}`,
       end: bow.atEnd ?? '-',
     });
   });

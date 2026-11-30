@@ -1,34 +1,56 @@
 import * as Tone from 'tone';
 
 /**
- * 게임의 유일한 기준 시계. 오디오·판정·노트 위치는 모두 이 값을 기준으로 한다.
- * AudioContext.currentTime 을 그대로 쓰고, 일시정지 동안 흐른 시간은 빼 준다.
+ * 게임의 유일한 기준 시계(곡 시간, 초). 오디오·판정·노트 위치는 모두 이 값을 쓴다.
+ * AudioContext.currentTime 을 기준으로 배속(rate)을 곱해 흐르고, 일시정지 중엔 멈춘다.
  */
 export class GameClock {
-  private pausedAt: number | null = null;
-  private pausedTotal = 0;
+  private anchorAudio = 0;
+  private anchorSong = 0;
+  private pausedSong: number | null = null;
+  private _rate = 1;
 
   private get audioNow(): number {
     return Tone.getContext().rawContext.currentTime;
   }
 
-  /** 게임 시간(초). 일시정지 중에는 멈춰 있다. */
   get now(): number {
-    const base = this.pausedAt ?? this.audioNow;
-    return base - this.pausedTotal;
+    if (this.pausedSong !== null) return this.pausedSong;
+    return this.anchorSong + (this.audioNow - this.anchorAudio) * this._rate;
+  }
+
+  get rate(): number {
+    return this._rate;
   }
 
   get paused(): boolean {
-    return this.pausedAt !== null;
+    return this.pausedSong !== null;
+  }
+
+  /** 곡 시간 0부터 시작 */
+  start(): void {
+    this.anchorAudio = this.audioNow;
+    this.anchorSong = 0;
+    this.pausedSong = null;
+  }
+
+  /** 배속 변경. 곡 시간은 끊기지 않고 이어진다. */
+  setRate(rate: number): void {
+    if (this.pausedSong === null) {
+      this.anchorSong = this.now;
+      this.anchorAudio = this.audioNow;
+    }
+    this._rate = rate;
   }
 
   pause(): void {
-    if (this.pausedAt === null) this.pausedAt = this.audioNow;
+    if (this.pausedSong === null) this.pausedSong = this.now;
   }
 
   resume(): void {
-    if (this.pausedAt === null) return;
-    this.pausedTotal += this.audioNow - this.pausedAt;
-    this.pausedAt = null;
+    if (this.pausedSong === null) return;
+    this.anchorSong = this.pausedSong;
+    this.anchorAudio = this.audioNow;
+    this.pausedSong = null;
   }
 }

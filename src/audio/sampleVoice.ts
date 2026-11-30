@@ -28,7 +28,9 @@ interface Layer {
 export class SampleVoice {
   private readonly ctx: AudioContext;
   private readonly bus: GainNode; // 레이어들이 모이는 곳
+  private readonly clean: GainNode;
   private readonly drive: GainNode;
+  private readonly dirty: GainNode;
   private readonly lowpass: BiquadFilterNode;
   private readonly noiseGain: GainNode;
   private readonly noiseBand: BiquadFilterNode;
@@ -53,13 +55,18 @@ export class SampleVoice {
     this.lowpass.Q.value = 0.5;
     this.lowpass.connect(this.out);
 
+    // 깨끗한 길과 찌그러진 길을 나눠서, 긁힐 때만 찌그러진 쪽을 섞는다
+    this.bus = ctx.createGain();
+    this.clean = ctx.createGain();
+    this.bus.connect(this.clean).connect(this.lowpass);
+
     this.drive = ctx.createGain();
     const shaper = ctx.createWaveShaper();
     shaper.curve = softClipCurve();
-    this.drive.connect(shaper).connect(this.lowpass);
-
-    this.bus = ctx.createGain();
+    this.dirty = ctx.createGain();
+    this.dirty.gain.value = 0;
     this.bus.connect(this.drive);
+    this.drive.connect(shaper).connect(this.dirty).connect(this.lowpass);
 
     const noise = ctx.createBufferSource();
     noise.buffer = noiseBuffer(ctx);
@@ -91,16 +98,18 @@ export class SampleVoice {
 
     const layer = this.layer;
     if (layer) {
-      // 느리면 p, 빠르면 f
+      // 느리면 p, 빠르면 f. 같은 음이라 위상이 비슷해서 선형으로 섞어야 합이 1을 안 넘는다
       const d = Math.min(1, Math.max(0, (tone.brightness - 0.35) / 0.65));
-      layer.pGain.gain.setTargetAtTime(Math.cos((d * Math.PI) / 2), t, 0.03);
-      layer.fGain.gain.setTargetAtTime(Math.sin((d * Math.PI) / 2), t, 0.03);
+      layer.pGain.gain.setTargetAtTime(1 - d, t, 0.03);
+      layer.fGain.gain.setTargetAtTime(d, t, 0.03);
       // 긁히면 음정이 내려감 (Tone의 오디오 래퍼에는 detune이 없어서 재생 속도로 처리)
       const flat = 2 ** ((-40 * tone.scratch) / 1200);
       layer.sources.forEach((s, i) => s.playbackRate.setTargetAtTime(layer.baseRates[i] * flat, t, 0.02));
     }
 
     this.noiseBand.frequency.setTargetAtTime(Math.min(midiToHz(layer?.midi ?? midi) * 4, 6000), t, 0.02);
+    this.clean.gain.setTargetAtTime(1 - 0.7 * tone.scratch, t, k);
+    this.dirty.gain.setTargetAtTime(0.6 * tone.scratch, t, k);
     this.drive.gain.setTargetAtTime(1 + 5 * tone.scratch, t, k);
     this.noiseGain.gain.setTargetAtTime(0.5 * tone.scratch, t, k);
     this.lowpass.frequency.setTargetAtTime(2500 + tone.brightness * 12000, t, k);

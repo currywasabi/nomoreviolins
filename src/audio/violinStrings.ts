@@ -11,11 +11,18 @@ import type { Fingering } from '../music/pitch';
 export class ViolinStrings {
   private readonly voices: SampleVoice[];
 
-  constructor(bank: SampleBank, masterVolume = 0.8) {
+  constructor(bank: SampleBank, masterVolume = 0.5) {
     const ctx = Tone.getContext().rawContext as unknown as AudioContext;
     const master = ctx.createGain();
     master.gain.value = masterVolume;
-    master.connect(ctx.destination);
+    // 최종 단 리미터: 여러 현 + 긁힘이 겹쳐도 출력이 깨지지 않게
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -6;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.1;
+    master.connect(limiter).connect(ctx.destination);
     this.voices = [0, 1, 2, 3].map(() => new SampleVoice(ctx, bank, master));
   }
 

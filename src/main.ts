@@ -101,7 +101,7 @@ async function boot(): Promise<void> {
 
     if (state === 'playing') {
       bow.update(dt);
-      tone = bowTone(bow.contact, bow.speed);
+      tone = bowTone(bow.contact, bow.speedPx);
       // Pixi 티커는 예외가 한 번 나면 루프가 멈춘다 → 소리 쪽 오류가 게임 전체를 멈추지 않게 막음
       try {
         voice?.update(fingerings, midis, tone);
@@ -121,7 +121,7 @@ async function boot(): Promise<void> {
         .map((f, i) => `${STRINGS[f.string]}${f.finger === 0 ? '○' : f.finger}→${midiName(midis[i])}`)
         .join('  '),
       bow: bowBar(bow.position),
-      vel: `${bow.velocity >= 0 ? '+' : ''}${bow.velocity.toFixed(2)} /s ${bow.velocity > 0.05 ? '다운' : bow.velocity < -0.05 ? '업' : ''}`,
+      vel: `${Math.round(bow.speedPx)} px/s ${bow.velocity > 0.05 ? '다운' : bow.velocity < -0.05 ? '업' : ''}`,
       contact: bow.contact ? '켜는 중' : '들림',
       tone: `${tone.quality} 음량${tone.gain.toFixed(2)} 긁힘${tone.scratch.toFixed(2)}`,
       end: bow.atEnd ?? '-',

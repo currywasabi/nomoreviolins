@@ -17,7 +17,7 @@ export interface BowConfig {
 }
 
 export const DEFAULT_BOW: BowConfig = {
-  pxPerBow: 700,
+  pxPerBow: 1050,
   followTau: 0.06,
   speedTau: 0.05,
   invertY: false,
@@ -52,6 +52,11 @@ export class Bow {
 
   get speed(): number {
     return Math.abs(this.velocity);
+  }
+
+  /** 마우스 기준 속도(px/초). 소리·판정 기준은 이걸 쓴다 */
+  get speedPx(): number {
+    return this.speed * this.config.pxPerBow;
   }
 
   /** 활 끝(프로그 또는 팁)에 붙어 있는지 */

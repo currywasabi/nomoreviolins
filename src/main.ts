@@ -8,7 +8,9 @@ import { KeyboardState } from './input/keyboard';
 import { GRID_QAZ, type FingeringScheme } from './input/fingering';
 import { Bow } from './input/bow';
 import { STRINGS, midiName, pitchOf, type Fingering } from './music/pitch';
-import { buildChart, noteAt } from './music/chart';
+import { buildChart } from './music/chart';
+import { Judge, type JudgeFrame } from './game/judge';
+import { NoteView } from './render/noteView';
 import { AIR_ON_THE_G_STRING } from './songs/airOnTheGString';
 import { bowTone, type BowTone } from './audio/bowTone';
 import { ViolinStrings } from './audio/violinStrings';
@@ -59,6 +61,10 @@ async function boot(): Promise<void> {
   const bow = new Bow(app.canvas);
   let state: State = 'title';
   let autoplay = false;
+  let usedAutoplay = false;
+  const judge = new Judge(chart);
+  const notes = new NoteView(chart, (n) => scheme.keyLabel(n) ?? '○');
+  app.stage.addChild(notes.root);
 
   // 오디오는 첫 클릭(오디오 활성화) 뒤에 만든다
   let voice: ViolinStrings | null = null;
@@ -120,6 +126,9 @@ async function boot(): Promise<void> {
         clock.resume();
       } else {
         clock.start(-LEAD_IN); // 새로 시작(처음 또는 다시 하기)
+        judge.reset();
+        usedAutoplay = autoplay;
+        scheme.reset();
       }
       accomp?.seek(clock.now);
       state = 'playing';
@@ -142,7 +151,13 @@ async function boot(): Promise<void> {
     keys.clear();
     bow.release();
     document.exitPointerLock();
-    overlay.show('연주 끝!', '클릭해서 다시 하기');
+    const r = judge.result();
+    overlay.show(
+      `${r.grade} — ${r.comment}`,
+      `정확도 ${(r.accuracy * 100).toFixed(1)}% · 완벽 ${r.perfect}/${r.total}` +
+        (usedAutoplay ? ' · (자동 연주 사용)' : '') +
+        ' · 클릭해서 다시 하기',
+    );
   };
 
   let error: string | null = null; // 소리·그리기 오류 (HUD 표시)
@@ -158,16 +173,21 @@ async function boot(): Promise<void> {
 
   app.ticker.add((ticker) => {
     const dt = ticker.deltaMS / 1000;
-    const now = clock.now;
-    const note = state === 'playing' || state === 'paused' ? noteAt(chart, now) : null;
+    const now = state === 'title' ? -LEAD_IN : clock.now;
+    const { note, neighbors } = judge.candidates(now);
+    // 개방현 노트(경계 근처의 다음 개방현 노트 포함)면 키 없이 켤 때 그 현의 개방음
+    const openNote = [note, ...neighbors].find((n) => n && n.finger === 0);
+    if (openNote) scheme.setOpenString(openNote.string);
 
     let fingerings: Fingering[];
     let midis: number[];
     let tone: BowTone = bowTone(false, 0);
     let bowPosition = bow.position;
     let bowContact = bow.contact;
+    let judged: JudgeFrame = { state: 'idle', note: null, matched: null };
 
     if (autoplay && state === 'playing') {
+      usedAutoplay = true;
       // 모범 연주: 채보대로 짚고, 노트마다 활 방향을 바꿔 가며 켠다
       fingerings = note ? [{ string: note.string, finger: note.finger }] : scheme.resolve(keys);
       midis = note ? [note.midi] : fingerings.map((f) => pitchOf(tuning, f));
@@ -180,6 +200,7 @@ async function boot(): Promise<void> {
       } else {
         bowContact = false;
       }
+      if (state === 'playing') judged = judge.update(now, fingerings, tone.gain > 0);
     } else {
       fingerings = scheme.resolve(keys);
       midis = fingerings.map((f) => pitchOf(tuning, f));
@@ -188,6 +209,9 @@ async function boot(): Promise<void> {
         tone = bowTone(bow.contact, bow.speedPx);
         bowPosition = bow.position;
         bowContact = bow.contact;
+        judged = judge.update(now, fingerings, tone.gain > 0);
+        // 맞는 키면 악보의 정확한 음(반음 옮겨 짚는 음 포함)
+        if (judged.matched) midis = [judged.matched.midi];
       }
     }
 
@@ -208,6 +232,7 @@ async function boot(): Promise<void> {
         bowContact,
       }),
     );
+    guard(() => notes.update(layout, now, judge, judged.state, note, state !== 'title'));
 
     const next = chart.melody.find((n) => n.time > now);
     const label = (n: typeof note) =>
@@ -228,6 +253,7 @@ async function boot(): Promise<void> {
       vel: `${Math.round(bow.speedPx)} px/s ${bow.velocity > 0.05 ? '다운' : bow.velocity < -0.05 ? '업' : ''}`,
       contact: bowContact ? '켜는 중' : '들림',
       tone: `${tone.quality} 음량${tone.gain.toFixed(2)} 센음색${tone.forte.toFixed(2)}`,
+      judge: judged.state,
       ...(error ? { error: error.slice(0, 80) } : {}),
     });
   });

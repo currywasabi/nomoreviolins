@@ -5,6 +5,8 @@ import type { StringIndex } from '../music/pitch';
  * 단위 u = 실제 바이올린 1mm 정도. 현 길이(너트→브리지) 330, 몸통 356 등 실제 비율을 따른다.
  */
 export interface Layout {
+  width: number;
+  height: number;
   u: number;
   /** 현들의 가운데 x */
   cx: number;
@@ -55,6 +57,8 @@ export function computeLayout(width: number, height: number): Layout {
   const head = { x: cx - 25 * u, y: bodyBottomY + HEAD_R * 0.75 * u, r: HEAD_R * u };
 
   return {
+    width,
+    height,
     u,
     cx,
     scrollTopY,

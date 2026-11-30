@@ -123,7 +123,7 @@ async function boot(): Promise<void> {
       bow: bowBar(bow.position),
       vel: `${Math.round(bow.speedPx)} px/s ${bow.velocity > 0.05 ? '다운' : bow.velocity < -0.05 ? '업' : ''}`,
       contact: bow.contact ? '켜는 중' : '들림',
-      tone: `${tone.quality} 음량${tone.gain.toFixed(2)} 긁힘${tone.scratch.toFixed(2)}`,
+      tone: `${tone.quality} 음량${tone.gain.toFixed(2)} 센음색${tone.forte.toFixed(2)}`,
       end: bow.atEnd ?? '-',
       ...(audioError ? { error: audioError.slice(0, 80) } : {}),
     });

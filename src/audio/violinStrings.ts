@@ -11,7 +11,11 @@ import type { Fingering } from '../music/pitch';
 export class ViolinStrings {
   private readonly voices: SampleVoice[];
 
-  constructor(bank: SampleBank, masterVolume = 0.5) {
+  /**
+   * 음량 여유 계산: 샘플 최대 진폭 ≤ 0.98, 운지 바꿀 때 겹침 포함 한 현 ≤ ~1.4,
+   * 4현 × 1/√4 = 2배 → 2.8 × 0.35 ≈ 0.98 이라 리미터 전 단계에서도 1을 넘지 않는다.
+   */
+  constructor(bank: SampleBank, masterVolume = 0.35) {
     const ctx = Tone.getContext().rawContext as unknown as AudioContext;
     const master = ctx.createGain();
     master.gain.value = masterVolume;

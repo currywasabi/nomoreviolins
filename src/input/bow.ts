@@ -17,7 +17,7 @@ export interface BowConfig {
 }
 
 export const DEFAULT_BOW: BowConfig = {
-  pxPerBow: 1050,
+  pxPerBow: 2100,
   followTau: 0.06,
   speedTau: 0.05,
   invertY: false,

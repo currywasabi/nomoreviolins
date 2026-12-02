@@ -88,6 +88,13 @@ npm run dev
 - 채보 형식(더블스톱 `A3+A4:0.5`, 꾸밈음 `A5:g`, 피치카토 `E5:0.25p`, 운지 지정 `B5@E3:0.25`)은 `src/music/chart.ts` 맨 위 설명 참고.
 - `P` 키: 자동 연주(모범 연주) 켜기/끄기 — 채보 확인용.
 
+## 카프리스 24번
+
+- 채보: `src/songs/caprice24.ts` — 주제 + 1변주(꾸밈음) + 3변주(옥타브·6도 더블스톱) + 9변주(왼손 피치카토), 반복 없이 48마디. ♩=60, 약 96초, 무반주.
+- 출처: [Mutopia #2000](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=2000) "24 Caprices for Solo Violin: 24" — Samuel Rummel 조판(Ricordi 1836판 기반), **CC BY-SA 4.0**. 채보 파일도 같은 라이선스를 따른다.
+- 옮기기: LilyPond 원본을 해석하고 같은 원본의 MIDI 와 음 순서를 대조(불일치 0).
+- 가단조 1포지션 음 배정(`A_MINOR_FIRST_POSITION`). 1포지션 밖 고음은 한 옥타브 아래 같은 음이름 키.
+
 ## 기술 스택
 
 TypeScript · Vite · PixiJS v8 · Tone.js / Web Audio API · Pointer Lock API

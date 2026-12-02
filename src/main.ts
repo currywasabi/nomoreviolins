@@ -13,6 +13,9 @@ import { buildChart, partsLabel, type ChartNote } from './music/chart';
 import { Judge, type JudgeFrame } from './game/judge';
 import { NoteView } from './render/noteView';
 import { AIR_ON_THE_G_STRING } from './songs/airOnTheGString';
+import { CAPRICE_24 } from './songs/caprice24';
+
+const SONGS = [AIR_ON_THE_G_STRING, CAPRICE_24];
 import { bowTone, type BowTone } from './audio/bowTone';
 import { ViolinStrings } from './audio/violinStrings';
 import { SampleBank } from './audio/sampleBank';
@@ -41,7 +44,9 @@ async function boot(): Promise<void> {
   await app.init({ resizeTo: window, background: PAPER, antialias: true });
   root.appendChild(app.canvas);
 
-  const chart = buildChart(AIR_ON_THE_G_STRING);
+  // 곡 고르기는 ③에서 버튼으로. 그 전까지는 주소 ?song=caprice24 로 고른다
+  const songId = new URLSearchParams(location.search).get('song');
+  const chart = buildChart(SONGS.find((s) => s.id === songId) ?? SONGS[0]);
   const tuning = chart.tuning;
 
   // 탑뷰: 몸통·왼팔 → 바이올린 → 현·왼손·활·오른팔·머리

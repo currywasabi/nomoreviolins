@@ -5,7 +5,7 @@ import { noteToMidi, type Finger, type Fingering, type StringIndex, type Tuning,
  *
  *   마디는 "|" 로 구분, 각 마디 박 수 합이 박자표와 맞아야 한다(틀리면 에러). 꾸밈음은 박에 안 셈.
  *   토큰: 음[+음…]:길이[플래그]
- *     F#5:0.25       16분음표 (4분음표 = 1박)
+ *     F#5:0.25       16분음표 (4분음표 = 1박). 셋잇단은 분수로: E6:1/3
  *     A3+A4:0.5      더블스톱(선율) / 화음(반주)
  *     r:1.5          쉼표
  *     A5:g           꾸밈음 — 다음 음 바로 앞에 아주 짧게 ("따닥", 누르는 순간 판정)
@@ -212,7 +212,7 @@ function parseTrack(src: string, beatsPerBar: number, label: string): RawEvent[]
   bars.forEach((bar, bi) => {
     let barBeats = 0;
     for (const tok of bar.split(/\s+/)) {
-      const m = /^(.+):(g|[\d.]+)([~p]*)$/.exec(tok);
+      const m = /^(.+):(g|[\d.]+(?:\/\d+)?)([~p]*)$/.exec(tok);
       if (!m) throw new Error(`${label} bar ${bi + 1}: bad token "${tok}"`);
       const parts: RawPart[] =
         m[1] === 'r'
@@ -241,7 +241,7 @@ function parseTrack(src: string, beatsPerBar: number, label: string): RawEvent[]
         graces = [];
       }
 
-      const beats = Number(m[2]);
+      const beats = parseBeats(m[2]);
       const kind: NoteKind = m[3].includes('p') ? 'pizz' : 'bow';
       const prev = out[out.length - 1];
       const key = (ps: RawPart[]) => ps.map((p) => p.name).join('+');
@@ -254,12 +254,18 @@ function parseTrack(src: string, beatsPerBar: number, label: string): RawEvent[]
       beat += beats;
       barBeats += beats;
     }
-    if (Math.abs(barBeats - beatsPerBar) > 1e-9) {
+    if (Math.abs(barBeats - beatsPerBar) > 1e-6) {
       throw new Error(`${label} bar ${bi + 1}: ${barBeats} beats (expected ${beatsPerBar})`);
     }
   });
   if (graces.length > 0) throw new Error(`${label}: grace notes at the end with no main note`);
   return out;
+}
+
+/** "0.25" 또는 "1/3" */
+function parseBeats(s: string): number {
+  const [a, b] = s.split('/');
+  return b ? Number(a) / Number(b) : Number(a);
 }
 
 function endBeat(events: RawEvent[]): number {

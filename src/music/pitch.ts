@@ -31,6 +31,17 @@ export const D_MAJOR_FIRST_POSITION: Tuning = {
   ],
 };
 
+/** 가단조 1포지션 (C·F·G 내추럴). 파가니니 카프리스 24번 */
+export const A_MINOR_FIRST_POSITION: Tuning = {
+  name: 'A minor · 1st position',
+  pitches: [
+    [55, 57, 59, 60], // G3 A3 B3 C4
+    [62, 64, 65, 67], // D4 E4 F4 G4
+    [69, 71, 72, 74], // A4 B4 C5 D5
+    [76, 77, 79, 81], // E5 F5 G5 A5
+  ],
+};
+
 export function pitchOf(tuning: Tuning, f: Fingering): number {
   return tuning.pitches[f.string][f.finger];
 }

@@ -253,7 +253,7 @@ html, body {
 .vol-pct { min-width: 42px; font-size: 15px; }
 .menu-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 6px; }
 .menu-cta { background: var(--paper); color: var(--ink); font-family: var(--font); }
-.pause-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 16px; }
+.pause-row { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: 6px; }
 
 /* 3 · 2 · 1 */
 .countdown {

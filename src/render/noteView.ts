@@ -4,9 +4,9 @@ import type { Chart, ChartNote, NotePart } from '../music/chart';
 import { TAP_WINDOW, type Judge, type JudgeState, type NoteRating } from '../game/judge';
 import { INK, PAPER, SHADE } from './style';
 
-/** 화면 오른쪽 끝까지 몇 초 앞을 보여 줄지 */
-const LOOK_AHEAD = 3.2;
-/** 지나간 노트 꼬리를 몇 초까지 보여 줄지 */
+/** 노트 속도 1 일 때, 화면 오른쪽 끝에서 현까지 걸리는 실제 시간(초) */
+const BASE_TRAVEL = 3.2;
+/** 지나간 노트 꼬리를 실제로 몇 초까지 보여 줄지 */
 const TRAIL = 0.6;
 /** 노트 머리 글자·동그라미 크기(u 단위). 가독성 때문에 처음보다 1.5배 */
 const LABEL_FONT = 22;
@@ -97,7 +97,20 @@ export class NoteView {
     return { x: L.stringX(p.string, Math.max(y, L.nutY)), y };
   }
 
-  update(L: Layout, now: number, judge: Judge, state: JudgeState, current: ChartNote | null, showScore: boolean): void {
+  /**
+   * rate = 곡 배속, noteSpeed = 노트 속도(스크롤 속도).
+   * 노트가 화면을 지나가는 빠르기는 실제 시간 기준이라 곡 배속과 상관없다(배속을 올리면 노트가 촘촘해짐).
+   */
+  update(
+    L: Layout,
+    now: number,
+    judge: Judge,
+    state: JudgeState,
+    current: ChartNote | null,
+    showScore: boolean,
+    rate = 1,
+    noteSpeed = 1,
+  ): void {
     const { u } = L;
     if (u !== this.u) {
       this.u = u;
@@ -107,19 +120,22 @@ export class NoteView {
       this.combo.style = outlined(26 * u);
     }
     const g = this.g.clear();
-    const pxPerSec = (L.width - L.cx) / LOOK_AHEAD;
+    // 곡 시간 1초당 px: (실제 시간 기준 속도) ÷ 배속
+    const pxPerSec = (((L.width - L.cx) / BASE_TRAVEL) * noteSpeed) / rate;
+    const LOOK_AHEAD = (L.width - L.cx) / pxPerSec + 0.1; // 곡 시간
+    const trail = TRAIL * rate;
     const h = 13 * u; // 노트 두께
     const line = 2.5 * u;
 
     for (const n of this.chart.melody) {
       const texts = this.labels.get(n)!;
       const end = n.time + Math.max(n.duration, n.kind === 'bow' ? 0 : TAP_WINDOW);
-      if (n.time > now + LOOK_AHEAD || end < now - TRAIL) {
+      if (n.time > now + LOOK_AHEAD || end < now - trail) {
         for (const t of texts) t.visible = false;
         continue;
       }
       const past = end < now;
-      const fade = past ? Math.max(0, 1 - (now - end) / TRAIL) : 1;
+      const fade = past ? Math.max(0, 1 - (now - end) / trail) : 1;
       const isCur = n === current;
       const targets = n.parts.map((p) => this.target(L, p));
 

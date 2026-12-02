@@ -6,6 +6,9 @@
 export const SPEEDS = [0.5, 1, 2] as const;
 const VOLUME_KEY = 'nomoreviolins.volume';
 const MUTE_KEY = 'nomoreviolins.muted';
+const NOTE_SPEED_KEY = 'nomoreviolins.noteSpeed';
+/** 노트 속도(스크롤 속도) 고르기 */
+export const NOTE_SPEEDS = [0.5, 0.75, 1, 1.5, 2, 3] as const;
 
 export class Settings {
   rate = 1;
@@ -13,6 +16,8 @@ export class Settings {
   volume = 1;
   /** 음소거 (슬라이더 값은 그대로 두고 소리만 끔) */
   muted = false;
+  /** 노트 속도(스크롤 속도). 곡 배속과 별개 */
+  noteSpeed = 1;
   private readonly renders: (() => void)[] = [];
 
   constructor(
@@ -23,6 +28,8 @@ export class Settings {
       const v = Number(localStorage.getItem(VOLUME_KEY));
       if (localStorage.getItem(VOLUME_KEY) !== null && Number.isFinite(v)) this.volume = Math.max(0, Math.min(1, v));
       this.muted = localStorage.getItem(MUTE_KEY) === '1';
+      const ns = Number(localStorage.getItem(NOTE_SPEED_KEY));
+      if ((NOTE_SPEEDS as readonly number[]).includes(ns)) this.noteSpeed = ns;
     } catch {
       // 저장소를 못 쓰면 기본값
     }
@@ -32,6 +39,21 @@ export class Settings {
     this.rate = r;
     this.onRate(r);
     this.refresh();
+  }
+
+  setNoteSpeed(v: number): void {
+    this.noteSpeed = v;
+    try {
+      localStorage.setItem(NOTE_SPEED_KEY, String(v));
+    } catch {
+      // 무시
+    }
+    this.refresh();
+  }
+
+  /** 노트 속도 고르기: [0.5][0.75][1][1.5][2][3] */
+  noteSpeedPicker(): HTMLElement {
+    return this.segment('노트 속도', NOTE_SPEEDS, (v) => `${v}`, () => this.noteSpeed, (v) => this.setNoteSpeed(v));
   }
 
   /** 실제로 내보낼 음량 */
@@ -61,22 +83,33 @@ export class Settings {
     this.refresh();
   }
 
-  /** 배속 고르기: [x0.5][x1][x2] */
+  /** 곡 배속 고르기: [x0.5][x1][x2] */
   speedPicker(): HTMLElement {
+    return this.segment('곡 배속', SPEEDS, (v) => `x${v}`, () => this.rate, (v) => this.setRate(v));
+  }
+
+  /** 버튼 여러 개 중 하나 고르기 */
+  private segment(
+    label: string,
+    values: readonly number[],
+    text: (v: number) => string,
+    get: () => number,
+    set: (v: number) => void,
+  ): HTMLElement {
     const wrap = el('div', 'seg');
     wrap.setAttribute('role', 'group');
-    wrap.setAttribute('aria-label', '배속');
-    wrap.append(el('span', 'seg-label', '배속'));
-    const buttons = SPEEDS.map((r) => {
-      const b = el('button', 'seg-btn', `x${r}`) as HTMLButtonElement;
+    wrap.setAttribute('aria-label', label);
+    wrap.append(el('span', 'seg-label', label));
+    const buttons = values.map((v) => {
+      const b = el('button', 'seg-btn', text(v)) as HTMLButtonElement;
       b.addEventListener('click', (e) => {
         e.stopPropagation();
-        this.setRate(r);
+        set(v);
       });
       wrap.append(b);
-      return { b, r };
+      return { b, v };
     });
-    const render = () => buttons.forEach(({ b, r }) => b.classList.toggle('on', r === this.rate));
+    const render = () => buttons.forEach(({ b, v }) => b.classList.toggle('on', v === get()));
     this.renders.push(render);
     render();
     return wrap;

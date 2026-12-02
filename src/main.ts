@@ -169,7 +169,14 @@ async function boot(): Promise<void> {
       h.textContent = t;
       return h;
     };
-    return [section('소리'), settings.volumeSlider(), section(`조작법 — ${SONGS[songIndex].shortTitle ?? chart.title}`), controlsGuide(scheme, tuning)];
+    return [
+      section('소리'),
+      settings.volumeSlider(),
+      section('노트'),
+      settings.noteSpeedPicker(),
+      section(`조작법 — ${SONGS[songIndex].shortTitle ?? chart.title}`),
+      controlsGuide(scheme, tuning),
+    ];
   });
 
   // 메인 페이지: 왼쪽 레코드판 + 오른쪽 곡 정보
@@ -290,7 +297,7 @@ async function boot(): Promise<void> {
     if (state === 'title' || state === 'finished')
       overlay.show('No More Violins', `${titleSub()} · 클릭해서 시작`, withBack(settings.speedPicker()));
     else if (state === 'paused')
-      overlay.show('일시정지', '클릭해서 재개', withBack(settings.speedPicker(), settings.volumeSlider()));
+      overlay.show('일시정지', '클릭해서 재개', withBack(settings.speedPicker(), settings.noteSpeedPicker(), settings.volumeSlider()));
   });
 
   /** 일시정지·결과·안내 화면 → 메인 페이지 */
@@ -351,7 +358,7 @@ async function boot(): Promise<void> {
       voice?.silence();
       accomp?.stopAll();
       countdown.set(0);
-      overlay.show('일시정지', '클릭해서 재개', withBack(settings.speedPicker(), settings.volumeSlider()));
+      overlay.show('일시정지', '클릭해서 재개', withBack(settings.speedPicker(), settings.noteSpeedPicker(), settings.volumeSlider()));
     }
   });
 
@@ -523,7 +530,9 @@ async function boot(): Promise<void> {
         plucked: pluckedStrings,
       }),
     );
-    guard(() => notes.update(layout, now, judge, judged.state, note, state !== 'title' && state !== 'menu'));
+    guard(() =>
+      notes.update(layout, now, judge, judged.state, note, state !== 'title' && state !== 'menu', clock.rate, settings.noteSpeed),
+    );
     guard(() =>
       dancers.update(layout, {
         beat: state === 'title' || now < 0 ? null : now / (60 / chart.bpm),

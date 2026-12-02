@@ -8,6 +8,8 @@ const STOP_AFTER = 1.0;
 /** 운지만 바꿀 때(레가토) 새 샘플을 어택 뒤 이 지점부터 */
 const LEGATO_OFFSET = 0.35;
 const LEGATO_FADE = 0.025;
+/** 활 바꾸기: 소리가 이만큼(배율)까지 살짝 꺼졌다가 다시 살아난다 */
+const CHANGE_DIP = 0.45;
 
 interface Layer {
   midi: number;
@@ -25,6 +27,8 @@ interface Layer {
 export class SampleVoice {
   private readonly ctx: AudioContext;
   private readonly bus: GainNode;
+  /** 활 바꾸기 표현용(bus 뒤). 평소 1 */
+  private readonly env: GainNode;
 
   private layer: Layer | null = null;
   private silentSince: number | null = null;
@@ -37,7 +41,23 @@ export class SampleVoice {
     this.ctx = ctx;
     this.bus = ctx.createGain();
     this.bus.gain.value = 0;
-    this.bus.connect(destination);
+    this.env = ctx.createGain();
+    this.env.gain.value = 1;
+    this.bus.connect(this.env).connect(destination);
+  }
+
+  /**
+   * 활 바꾸기: 아주 짧게 소리가 꺼졌다가 다시 문질러지는 느낌.
+   * 트레몰로(빠른 활 바꾸기)면 이게 연달아 나서 파르르 떨린다. 1을 넘지 않는다.
+   */
+  articulate(): void {
+    if (!this.layer) return;
+    const t = this.ctx.currentTime;
+    const g = this.env.gain;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(CHANGE_DIP, t + 0.012);
+    g.linearRampToValueAtTime(1, t + 0.05);
   }
 
   /** 매 프레임 호출 */

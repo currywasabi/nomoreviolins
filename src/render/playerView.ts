@@ -30,7 +30,8 @@ export class PlayerView {
   private tips: (Pt | null)[] = [null, null, null, null];
   private bowLift = 0;
 
-  constructor(private readonly tuning: Tuning) {}
+  /** 곡을 바꾸면 그 곡의 음 배정으로 바꿔 끼운다 */
+  constructor(public tuning: Tuning) {}
 
   update(L: Layout, f: PlayerFrame): void {
     const { u } = L;

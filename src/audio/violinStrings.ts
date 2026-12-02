@@ -27,6 +27,11 @@ export class ViolinStrings {
     });
   }
 
+  /** 활 바꾸기(울리는 현만 반응) */
+  articulate(): void {
+    for (const v of this.voices) v.articulate();
+  }
+
   silence(): void {
     for (const v of this.voices) v.silence();
   }

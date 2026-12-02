@@ -10,6 +10,8 @@ import { noteToMidi, type Finger, type Fingering, type StringIndex, type Tuning,
  *     r:1.5          쉼표
  *     F#5:4~         다음 토큰(같은 음)과 이어붙임(붙임줄, 마디를 넘어가도 됨)
  *     B5:0.25@E3     운지 직접 지정: E현 3번 손가락
+ *     E4:2*          트레몰로 노트: 활을 빠르게 왔다 갔다 해야 칠해진다 (E4:2~* 처럼 붙임줄과 함께 써도 됨)
+ *     A4/B4:1        왼손 트레몰로(트릴): A4 와 B4 운지를 빠르게 번갈아야 칠해진다. 앞이 기본 음.
  *
  * 선율의 운지는 기본 음 배정(Tuning)에서 자동으로 찾는다.
  *   - 배정에 있는 음 → 그 현·손가락
@@ -20,12 +22,16 @@ import { noteToMidi, type Finger, type Fingering, type StringIndex, type Tuning,
 export interface SongDef {
   title: string;
   composer: string;
+  /** S등급 한마디 */
+  cheer: string;
   /** 4분음표 기준 */
   bpm: number;
   beatsPerBar: number;
   tuning: Tuning;
   melody: string;
   accompaniment: Record<string, string>;
+  /** 반주 트랙별 음량(없으면 기본값) */
+  accompanimentGain?: Record<string, number>;
 }
 
 export interface ChartNote extends Fingering {
@@ -36,6 +42,14 @@ export interface ChartNote extends Fingering {
   time: number;
   duration: number;
   /** 실제로 나야 하는 음 */
+  midi: number;
+  /** 트레몰로로 켜야 하는 노트 */
+  tremolo: boolean;
+  /** 왼손 트레몰로: 기본 음과 번갈아 짚을 음. 없으면 null */
+  alt: AltPitch | null;
+}
+
+export interface AltPitch extends Fingering {
   midi: number;
 }
 
@@ -50,11 +64,13 @@ export interface AccompNote {
 export interface Chart {
   title: string;
   composer: string;
+  cheer: string;
   bpm: number;
   beatsPerBar: number;
   tuning: Tuning;
   melody: ChartNote[];
   accompaniment: Record<string, AccompNote[]>;
+  accompanimentGain: Record<string, number>;
   /** 곡 길이(초, 배속 1) */
   length: number;
 }
@@ -64,6 +80,7 @@ interface RawEvent {
   beats: number;
   names: string[]; // 빈 배열 = 쉼표
   override?: Fingering;
+  tremolo: boolean;
 }
 
 export function buildChart(def: SongDef): Chart {
@@ -73,9 +90,28 @@ export function buildChart(def: SongDef): Chart {
     .filter((e) => e.names.length > 0)
     .map((e) => {
       if (e.names.length !== 1) throw new Error(`melody chord not supported at beat ${e.beat}`);
-      const midi = noteToMidi(e.names[0]);
-      const f = e.override ?? assignFingering(def.tuning, midi, e.names[0]);
-      return { ...f, midi, beat: e.beat, beats: e.beats, time: e.beat * spb, duration: e.beats * spb };
+      const [mainName, altName, extra] = e.names[0].split('/');
+      if (extra !== undefined) throw new Error(`left-hand tremolo takes two notes at beat ${e.beat}: ${e.names[0]}`);
+      const midi = noteToMidi(mainName);
+      const f = e.override ?? assignFingering(def.tuning, midi, mainName);
+      let alt: AltPitch | null = null;
+      if (altName) {
+        const altMidi = noteToMidi(altName);
+        alt = { ...assignFingering(def.tuning, altMidi, altName), midi: altMidi };
+        if (alt.string === f.string && alt.finger === f.finger) {
+          throw new Error(`left-hand tremolo needs two different fingerings at beat ${e.beat}: ${e.names[0]}`);
+        }
+      }
+      return {
+        ...f,
+        midi,
+        tremolo: e.tremolo,
+        alt,
+        beat: e.beat,
+        beats: e.beats,
+        time: e.beat * spb,
+        duration: e.beats * spb,
+      };
     });
 
   const accompaniment: Record<string, AccompNote[]> = {};
@@ -97,11 +133,13 @@ export function buildChart(def: SongDef): Chart {
   return {
     title: def.title,
     composer: def.composer,
+    cheer: def.cheer,
     bpm: def.bpm,
     beatsPerBar: def.beatsPerBar,
     tuning: def.tuning,
     melody,
     accompaniment,
+    accompanimentGain: def.accompanimentGain ?? {},
     length: lengthBeats * spb,
   };
 }
@@ -146,20 +184,22 @@ function parseTrack(src: string, beatsPerBar: number, label: string): RawEvent[]
   bars.forEach((bar, bi) => {
     let barBeats = 0;
     for (const tok of bar.split(/\s+/)) {
-      const m = /^([^:]+):([\d.]+)(~?)(?:@([GDAE])(\d))?$/.exec(tok);
+      const m = /^([^:]+):([\d.]+)([~*]*)(?:@([GDAE])(\d))?$/.exec(tok);
       if (!m) throw new Error(`${label} bar ${bi + 1}: bad token "${tok}"`);
       const names = m[1] === 'r' ? [] : m[1].split('+');
       const beats = Number(m[2]);
       const override = m[4]
         ? { string: STRINGS.indexOf(m[4] as 'G') as StringIndex, finger: Number(m[5]) as Finger }
         : undefined;
+      const tremolo = m[3].includes('*');
       const prev = out[out.length - 1];
       if (tiePending && prev && prev.names.join('+') === names.join('+')) {
         prev.beats += beats;
+        prev.tremolo ||= tremolo;
       } else {
-        out.push({ beat, beats, names, override });
+        out.push({ beat, beats, names, override, tremolo });
       }
-      tiePending = m[3] === '~';
+      tiePending = m[3].includes('~');
       beat += beats;
       barBeats += beats;
     }

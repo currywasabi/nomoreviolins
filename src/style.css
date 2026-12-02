@@ -75,6 +75,22 @@ html, body {
 }
 .speed-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
 
+.song-btn {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  z-index: 10;
+  padding: 6px 14px;
+  background: var(--paper);
+  color: var(--ink);
+  border: var(--line) solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 3px 3px 0 var(--ink);
+  font: 900 20px var(--font);
+  cursor: pointer;
+}
+.song-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+
 .hud {
   position: fixed;
   right: 10px;

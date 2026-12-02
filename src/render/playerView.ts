@@ -34,7 +34,12 @@ export class PlayerView {
   /** 현별 튕긴 떨림 (1 → 0으로 줄어듦) */
   private pluckDecay = [0, 0, 0, 0];
 
-  constructor(private readonly tuning: Tuning) {}
+  constructor(private tuning: Tuning) {}
+
+  /** 곡이 바뀌면 음 배정도 바뀐다(손가락 기본 자리) */
+  setTuning(t: Tuning): void {
+    this.tuning = t;
+  }
 
   update(L: Layout, f: PlayerFrame): void {
     const { u } = L;

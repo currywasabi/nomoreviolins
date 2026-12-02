@@ -8,6 +8,11 @@ import { INK, PAPER, SHADE } from './style';
 const LOOK_AHEAD = 3.2;
 /** 지나간 노트 꼬리를 몇 초까지 보여 줄지 */
 const TRAIL = 0.6;
+/** 노트 머리 글자·동그라미 크기(u 단위). 가독성 때문에 처음보다 1.5배 */
+const LABEL_FONT = 22;
+const LABEL_R = 16;
+const GRACE_FONT = 16;
+const GRACE_R = 12;
 /** 노트 한마디 팝업이 떠 있는 시간(초, 실제 시간) */
 const POPUP_LIFE = 0.9;
 
@@ -96,7 +101,7 @@ export class NoteView {
     const { u } = L;
     if (u !== this.u) {
       this.u = u;
-      for (const ts of this.labels.values()) for (const t of ts) t.style.fontSize = 15 * u;
+      for (const ts of this.labels.values()) for (const t of ts) t.style.fontSize = LABEL_FONT * u;
       this.feedback.style.fontSize = 24 * u;
       this.score.style.fontSize = 20 * u;
       this.combo.style = outlined(26 * u);
@@ -166,7 +171,7 @@ export class NoteView {
           // 키 글자: 머리에 붙어 오다가, 연주 중엔 현 위에 고정
           const head = { x: Math.max(x0, tg.x) - 1 * u, y: tg.y };
           heads.push(head);
-          this.drawLabelDisc(g, texts[i], head.x, head.y, 11 * u, isCur ? SHADE : PAPER, INK, fade, line, !!n.alt);
+          this.drawLabelDisc(g, texts[i], head.x, head.y, LABEL_R * u, isCur ? SHADE : PAPER, INK, fade, line * 1.3, !!n.alt);
         });
         if (heads.length > 1) {
           // 더블스톱: 머리끼리 연결
@@ -181,9 +186,9 @@ export class NoteView {
         const alpha = fade * (missed ? 0.35 : 1);
         targets.forEach((tg, i) => {
           const x = tg.x + (n.time - now) * pxPerSec;
-          const r = (n.kind === 'grace' ? 8 : 11) * u;
-          this.drawLabelDisc(g, texts[i], x, tg.y, r, hit ? INK : PAPER, hit ? PAPER : INK, alpha, line);
-          const fs = (n.kind === 'grace' ? 11 : 15) * u;
+          const r = (n.kind === 'grace' ? GRACE_R : LABEL_R) * u;
+          this.drawLabelDisc(g, texts[i], x, tg.y, r, hit ? INK : PAPER, hit ? PAPER : INK, alpha, line * 1.3);
+          const fs = (n.kind === 'grace' ? GRACE_FONT : LABEL_FONT) * u;
           if (texts[i].style.fontSize !== fs) texts[i].style.fontSize = fs;
           if (n.kind === 'pizz') {
             // 스페이스로 튕기라는 "+"
@@ -276,7 +281,7 @@ export class NoteView {
       t.style.fill = textColor;
       this.textColor.set(t, textColor);
     }
-    t.position.set(x, y);
+    t.position.set(Math.round(x), Math.round(y)); // 정수 픽셀: 움직일 때 번짐 줄이기
   }
 }
 

@@ -54,7 +54,14 @@ async function boot(): Promise<void> {
   const root = document.getElementById('app')!;
 
   const app = new Application();
-  await app.init({ resizeTo: window, background: PAPER, antialias: true });
+  // 화면 배율(고해상도 화면)대로 그려서 글자·선을 선명하게. 너무 큰 배율은 2까지만(성능)
+  await app.init({
+    resizeTo: window,
+    background: PAPER,
+    antialias: true,
+    resolution: Math.min(2, window.devicePixelRatio || 1),
+    autoDensity: true,
+  });
   root.appendChild(app.canvas);
 
   // 곡: 메인 페이지에서 고른다. 주소 ?song=caprice24 로 처음 선택될 곡을 정할 수도 있다

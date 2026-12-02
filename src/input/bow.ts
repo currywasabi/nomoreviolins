@@ -1,8 +1,8 @@
 /**
- * 활. 마우스 세로 이동량 → 화면에서 가로로 움직이는 활.
+ * 활. 마우스 가로 이동량 → 화면에서 가로로 움직이는 활.
  *
  * position: 현에 닿는 지점이 활의 어디인지 (0 = 손잡이/프로그, 1 = 끝/팁)
- * 다운보우(position 증가) = 활이 화면 오른쪽으로 이동 = 마우스를 아래로.
+ * 다운보우(position 증가) = 활이 화면 오른쪽으로 이동 = 마우스를 오른쪽으로.
  * 마우스 버튼을 누르고 있을 때만 현에 닿는다(contact). 떼면 공중에서 이동만 한다.
  */
 export interface BowConfig {
@@ -12,15 +12,15 @@ export interface BowConfig {
   followTau: number;
   /** 속도 표시/판정용 평활 시간 상수(초) */
   speedTau: number;
-  /** true면 마우스 위 = 다운보우 */
-  invertY: boolean;
+  /** true면 마우스 왼쪽 = 다운보우 */
+  invert: boolean;
 }
 
 export const DEFAULT_BOW: BowConfig = {
   pxPerBow: 2100,
   followTau: 0.15,
   speedTau: 0.05,
-  invertY: false,
+  invert: false,
 };
 
 export class Bow {
@@ -40,7 +40,7 @@ export class Bow {
   ) {
     document.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== this.el) return;
-      this.pendingPx += e.movementY;
+      this.pendingPx += e.movementX;
     });
     document.addEventListener('mousedown', (e) => {
       if (e.button === 0 && document.pointerLockElement === this.el) this.contact = true;
@@ -68,7 +68,7 @@ export class Bow {
 
   update(dt: number): void {
     if (dt <= 0) return;
-    const sign = this.config.invertY ? -1 : 1;
+    const sign = this.config.invert ? -1 : 1;
     // 목표는 활 범위 안에서만 움직인다 → 끝에 닿으면 즉시 반대로 켜야 함(빚 없음)
     this.target = clamp01(this.target + (sign * this.pendingPx) / this.config.pxPerBow);
     this.pendingPx = 0;

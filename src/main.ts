@@ -9,14 +9,12 @@ import { SongButton } from './ui/songButton';
 import { KeyboardState } from './input/keyboard';
 import { GRID_QAZ, type FingeringScheme } from './input/fingering';
 import { Bow } from './input/bow';
+import { FingerTremolo } from './input/fingerTremolo';
 import { STRINGS, midiName, pitchOf, type Fingering } from './music/pitch';
 import { buildChart, partsLabel, type ChartNote } from './music/chart';
 import { Judge, type JudgeFrame } from './game/judge';
 import { NoteView } from './render/noteView';
-import { AIR_ON_THE_G_STRING } from './songs/airOnTheGString';
-import { CAPRICE_24 } from './songs/caprice24';
-
-const SONGS = [AIR_ON_THE_G_STRING, CAPRICE_24];
+import { SONGS } from './songs';
 import { bowTone, type BowTone } from './audio/bowTone';
 import { ViolinStrings } from './audio/violinStrings';
 import { SampleBank } from './audio/sampleBank';
@@ -27,6 +25,7 @@ import { PizzPlayer } from './audio/pizzPlayer';
 import { computeLayout } from './render/layout';
 import { ViolinView } from './render/violinView';
 import { PlayerView } from './render/playerView';
+import { Dancers } from './render/dancers';
 import { PAPER } from './render/style';
 
 type State = 'title' | 'playing' | 'paused' | 'finished';
@@ -37,6 +36,10 @@ const LEAD_IN = 2.0;
 const TAIL = 1.5;
 /** 자동 연주 때 활 소리 */
 const AUTO_TONE: BowTone = { gain: 0.9, forte: 0.55, quality: 'good' };
+/** 자동 연주 트레몰로: 초당 활 바꾸기 횟수 */
+const AUTO_TREMOLO_RATE = 11;
+/** 자동 연주 왼손 트레몰로: 초당 운지 바꾸기 횟수 */
+const AUTO_TRILL_RATE = 12;
 
 async function boot(): Promise<void> {
   const root = document.getElementById('app')!;
@@ -51,10 +54,11 @@ async function boot(): Promise<void> {
   let chart = buildChart(SONGS[songIndex]);
   let tuning = chart.tuning;
 
-  // 탑뷰: 몸통·왼팔 → 바이올린 → 현·왼손·활·오른팔·머리
+  // 맨 뒤 춤추는 관객 → 탑뷰: 몸통·왼팔 → 바이올린 → 현·왼손·활·오른팔·머리
+  const dancers = new Dancers();
   const violin = new ViolinView();
   const player = new PlayerView(tuning);
-  app.stage.addChild(player.back, violin.g, player.front);
+  app.stage.addChild(dancers.root, player.back, violin.g, player.front);
   let layout = computeLayout(app.screen.width, app.screen.height);
   violin.draw(layout);
   app.renderer.on('resize', () => {
@@ -68,6 +72,10 @@ async function boot(): Promise<void> {
   const scheme: FingeringScheme = GRID_QAZ;
   keys.watch([...scheme.codes, 'Space']);
   const bow = new Bow(app.canvas);
+  const fingerTremolo = new FingerTremolo();
+  /** 활 바꾸기 소리 표현: 마지막으로 반영한 활 바꾸기 횟수 */
+  let seenBowChanges = 0;
+  let autoStroke = 0;
   let state: State = 'title';
   let autoplay = false;
   let usedAutoplay = false;
@@ -129,14 +137,14 @@ async function boot(): Promise<void> {
       chart,
       { bass: banks.cello, organ: banks.organ },
       mixer.accompaniment,
-      { bass: 1, organ: 0.8 },
+      chart.accompanimentGain,
     );
   }
 
   // 곡 전환: 채보·판정·노트·반주·음 배정·안내를 새 곡으로 바꾸고, 다음 클릭에 처음부터 시작
   const songButton = new SongButton(
     document.body,
-    SONGS.map((s) => s.title),
+    SONGS.map((s) => /\(([^)]+)\)/.exec(s.title)?.[1] ?? s.title),
     songIndex,
     (i) => {
       songIndex = i;
@@ -152,6 +160,7 @@ async function boot(): Promise<void> {
       accomp = makeAccompaniment();
       voice?.silence();
       scheme.reset();
+      dancers.reset();
       guide = controlsGuide(scheme, tuning);
       state = 'title';
       overlay.show('No More Violins', `${titleSub()} · 클릭해서 시작`, guide);
@@ -171,6 +180,9 @@ async function boot(): Promise<void> {
       } else {
         clock.start(-LEAD_IN); // 새로 시작(처음 또는 다시 하기)
         judge.reset();
+        fingerTremolo.reset();
+        notes.clearRatings();
+        dancers.reset();
         usedAutoplay = autoplay;
         scheme.reset();
       }
@@ -198,7 +210,7 @@ async function boot(): Promise<void> {
     const r = judge.result();
     overlay.show(
       `${r.grade} — ${r.comment}`,
-      `정확도 ${(r.accuracy * 100).toFixed(1)}% · 완벽 ${r.perfect}/${r.total}` +
+      `점수 ${r.score.toLocaleString()} · 최대 콤보 ${r.maxCombo} · 정확도 ${(r.accuracy * 100).toFixed(1)}% · 완벽 ${r.perfect}/${r.total}` +
         (usedAutoplay ? ' · (자동 연주 사용)' : '') +
         ' · 클릭해서 다시 하기',
     );
@@ -234,7 +246,10 @@ async function boot(): Promise<void> {
     let tone: BowTone = bowTone(false, 0);
     let bowPosition = bow.position;
     let bowContact = bow.contact;
-    let judged: JudgeFrame = { state: 'idle', note: null, matched: null, plucked: null };
+    let judged: JudgeFrame = { state: 'idle', note: null, matched: null, soundParts: null, plucked: null };
+    let tremolo = false;
+    let fingerTrem = false;
+    let articulate = false;
 
     if (autoplay && state === 'playing') {
       usedAutoplay = true;
@@ -244,12 +259,30 @@ async function boot(): Promise<void> {
         note ??
         chart.melody.find((n) => n.kind === 'pizz' && now >= n.time && now < n.time + Math.max(n.duration, 0.15));
       fingerings = ev ? keysFor(ev) : scheme.resolve(keys);
+      if (ev?.alt) {
+        // 왼손 트레몰로: 두 운지를 빠르게 번갈아
+        if (Math.floor((performance.now() / 1000) * AUTO_TRILL_RATE) % 2 === 1) {
+          fingerings = [{ string: ev.alt.string, finger: ev.alt.finger }];
+        }
+        fingerTrem = true;
+      }
       pluck = chart.melody.some((n) => n.kind === 'pizz' && prevNow < n.time && n.time <= now);
       if (ev && ev.kind !== 'pizz') {
         const bowNote = note ?? ev;
         const i = chart.melody.indexOf(bowNote);
         const t = Math.min(1, Math.max(0, (now - bowNote.time) / bowNote.duration));
-        bowPosition = i % 2 === 0 ? 0.15 + 0.7 * t : 0.85 - 0.7 * t;
+        if (bowNote.tremolo) {
+          // 트레몰로: 활 가운데쯤에서 짧고 빠르게 왔다 갔다
+          const phase = (performance.now() / 1000) * AUTO_TREMOLO_RATE;
+          const stroke = Math.floor(phase);
+          const tri = stroke % 2 === 0 ? phase - stroke : 1 - (phase - stroke);
+          bowPosition = 0.4 + 0.2 * t + 0.05 * (tri - 0.5);
+          if (stroke !== autoStroke) articulate = true;
+          autoStroke = stroke;
+          tremolo = true;
+        } else {
+          bowPosition = i % 2 === 0 ? 0.15 + 0.7 * t : 0.85 - 0.7 * t;
+        }
         bowContact = true;
         tone = AUTO_TONE;
       } else {
@@ -259,9 +292,14 @@ async function boot(): Promise<void> {
       fingerings = scheme.resolve(keys);
       if (state === 'playing') {
         bow.update(dt);
-        tone = bowTone(bow.contact, bow.speedPx);
+        tone = bowTone(bow.contact, bow.soundSpeedPx);
         bowPosition = bow.position;
         bowContact = bow.contact;
+        tremolo = bow.tremolo;
+        articulate = bow.changes !== seenBowChanges;
+        seenBowChanges = bow.changes;
+        fingerTremolo.update(fingerings);
+        fingerTrem = fingerTremolo.active;
       }
     }
     prevNow = now;
@@ -269,12 +307,17 @@ async function boot(): Promise<void> {
     let midis = fingerings.map((f) => pitchOf(tuning, f));
     let pluckedStrings: number[] = [];
     if (state === 'playing') {
-      judged = judge.update({ now, fingerings, sounding: tone.gain > 0, pluck });
-      // 맞는 키면 악보의 정확한 음(반음 옮겨 짚는 음, 더블스톱의 개방현 포함)
-      const sound = judged.matched;
-      const soundFingerings = sound ? sound.parts : fingerings;
-      const soundMidis = sound ? sound.parts.map((p) => p.midi) : midis;
+      judged = judge.update({ now, fingerings, sounding: tone.gain > 0, pluck, tremolo, fingerTremolo: fingerTrem });
+      // 맞는 키면 악보의 정확한 음(반음 옮겨 짚는 음, 더블스톱의 개방현, 왼손 트레몰로의 번갈아 짚는 음 포함)
+      const sound = judged.soundParts;
+      const soundFingerings = sound ?? fingerings;
+      const soundMidis = sound ? sound.map((p) => p.midi) : midis;
       guard(() => voice?.update(soundFingerings, soundMidis, tone));
+      if (articulate && tone.gain > 0) guard(() => voice?.articulate());
+      for (const r of judge.takeRatings()) {
+        notes.rate(r);
+        if (r.broke) dancers.comboBroke();
+      }
       if (pluck) {
         const pp = judged.plucked;
         const pm = pp ? pp.parts.map((p) => p.midi) : midis;
@@ -300,6 +343,15 @@ async function boot(): Promise<void> {
       }),
     );
     guard(() => notes.update(layout, now, judge, judged.state, note, state !== 'title'));
+    guard(() =>
+      dancers.update(layout, {
+        beat: state === 'title' || now < 0 ? null : now / (60 / chart.bpm),
+        time: performance.now() / 1000,
+        dt: state === 'playing' ? dt : 0,
+        combo: judge.combo,
+        cringe: state === 'playing' && judged.state === 'wrong',
+      }),
+    );
 
     const next = chart.melody.find((n) => n.time > now);
     const label = (n: ChartNote | null | undefined) =>
@@ -324,7 +376,7 @@ async function boot(): Promise<void> {
       vel: `${Math.round(bow.speedPx)} px/s ${bow.velocity > 0.05 ? '다운' : bow.velocity < -0.05 ? '업' : ''}`,
       contact: bowContact ? '켜는 중' : '들림',
       tone: `${tone.quality} 음량${tone.gain.toFixed(2)} 센음색${tone.forte.toFixed(2)}`,
-      judge: judged.state,
+      judge: `${judged.state}${tremolo ? ' · 활 트레몰로' : ''}${fingerTrem ? ' · 왼손 트레몰로' : ''} · 콤보 ${judge.combo}`,
       ...(error ? { error: error.slice(0, 80) } : {}),
     });
   });

@@ -84,6 +84,7 @@ export const CAPRICE_24: SongDef = {
   title: 'Caprice No.24 (주제 · 1 · 3 · 9변주)',
   composer: 'N. Paganini · Op.1',
   credit: 'Mutopia #2000 (Samuel Rummel, CC BY-SA 4.0)',
+  cheer: '파가니니가 악마와의 계약을 의심함',
   bpm: 60,
   beatsPerBar: 2,
   tuning: A_MINOR_FIRST_POSITION,

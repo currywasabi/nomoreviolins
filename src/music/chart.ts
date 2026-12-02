@@ -12,6 +12,8 @@ import { noteToMidi, type Finger, type Fingering, type StringIndex, type Tuning,
  *     E5:0.25p       왼손 피치카토 (스페이스로 튕김, 누르는 순간 판정)
  *     F#5:4~         다음 토큰(같은 음)과 이어붙임(붙임줄)
  *     B5@E3:0.25     운지 직접 지정: E현 3번 손가락 (음마다 붙일 수 있음)
+ *     E4:2*          (활) 트레몰로 노트: 활을 빠르게 왔다 갔다 해야 칠해진다 (E4:2~* 처럼 붙임줄과 함께 써도 됨)
+ *     A4/B4:1        왼손 트레몰로(트릴): A4 와 B4 운지를 빠르게 번갈아야 칠해진다. 앞이 기본 음. 단음만
  *
  * 선율의 운지는 기본 음 배정(Tuning)에서 자동으로 찾는다 (findFingering 참고).
  */
@@ -22,12 +24,16 @@ export interface SongDef {
   composer: string;
   /** 출처·라이선스 표기 (곡 정보에 보여 줌) */
   credit?: string;
+  /** S등급 한마디 */
+  cheer?: string;
   /** 4분음표 기준 */
   bpm: number;
   beatsPerBar: number;
   tuning: Tuning;
   melody: string;
   accompaniment?: Record<string, string>;
+  /** 반주 트랙별 음량(없으면 기본값) */
+  accompanimentGain?: Record<string, number>;
 }
 
 /** 꾸밈음 하나의 길이(박) */
@@ -50,6 +56,10 @@ export interface ChartNote {
   /** 초 (배속 1 기준 곡 시간) */
   time: number;
   duration: number;
+  /** (활) 트레몰로로 켜야 하는 노트 */
+  tremolo: boolean;
+  /** 왼손 트레몰로: 기본 음과 번갈아 짚을 음. 없으면 null (단음 활 노트만) */
+  alt: NotePart | null;
 }
 
 export interface AccompNote {
@@ -65,12 +75,14 @@ export interface Chart {
   title: string;
   composer: string;
   credit?: string;
+  cheer: string;
   bpm: number;
   beatsPerBar: number;
   tuning: Tuning;
   /** 시간 순. bow·grace·pizz 섞여 있음 */
   melody: ChartNote[];
   accompaniment: Record<string, AccompNote[]>;
+  accompanimentGain: Record<string, number>;
   /** 곡 길이(초, 배속 1) */
   length: number;
 }
@@ -78,6 +90,8 @@ export interface Chart {
 interface RawPart {
   name: string;
   override?: Fingering;
+  /** 왼손 트레몰로로 번갈아 짚을 음 */
+  alt?: string;
 }
 
 interface RawEvent {
@@ -85,6 +99,7 @@ interface RawEvent {
   beats: number;
   parts: RawPart[]; // 빈 배열 = 쉼표
   kind: NoteKind;
+  tremolo: boolean;
 }
 
 export function buildChart(def: SongDef): Chart {
@@ -92,14 +107,30 @@ export function buildChart(def: SongDef): Chart {
   const melodyRaw = parseTrack(def.melody, def.beatsPerBar, 'melody');
   const melody: ChartNote[] = melodyRaw
     .filter((e) => e.parts.length > 0)
-    .map((e) => ({
-      kind: e.kind,
-      parts: assignChord(def.tuning, e.parts, `beat ${e.beat}`),
-      beat: e.beat,
-      beats: e.beats,
-      time: e.beat * spb,
-      duration: e.beats * spb,
-    }))
+    .map((e) => {
+      const where = `beat ${e.beat}`;
+      const parts = assignChord(def.tuning, e.parts, where);
+      let alt: NotePart | null = null;
+      const altName = e.parts[0].alt;
+      if (altName) {
+        if (e.parts.length !== 1 || e.kind !== 'bow') throw new Error(`${where}: left-hand tremolo is for single bowed notes`);
+        const others = assignChord(def.tuning, [{ name: altName }], where);
+        alt = others[0];
+        if (alt.string === parts[0].string && alt.finger === parts[0].finger) {
+          throw new Error(`${where}: left-hand tremolo needs two different fingerings (${e.parts[0].name}/${altName})`);
+        }
+      }
+      return {
+        kind: e.kind,
+        parts,
+        beat: e.beat,
+        beats: e.beats,
+        time: e.beat * spb,
+        duration: e.beats * spb,
+        tremolo: e.tremolo,
+        alt,
+      };
+    })
     .sort((a, b) => a.time - b.time);
 
   const accompaniment: Record<string, AccompNote[]> = {};
@@ -123,11 +154,13 @@ export function buildChart(def: SongDef): Chart {
     title: def.title,
     composer: def.composer,
     credit: def.credit,
+    cheer: def.cheer ?? '기립박수',
     bpm: def.bpm,
     beatsPerBar: def.beatsPerBar,
     tuning: def.tuning,
     melody,
     accompaniment,
+    accompanimentGain: def.accompanimentGain ?? {},
     length: lengthBeats * spb,
   };
 }
@@ -212,18 +245,19 @@ function parseTrack(src: string, beatsPerBar: number, label: string): RawEvent[]
   bars.forEach((bar, bi) => {
     let barBeats = 0;
     for (const tok of bar.split(/\s+/)) {
-      const m = /^(.+):(g|[\d.]+(?:\/\d+)?)([~p]*)$/.exec(tok);
+      const m = /^(.+):(g|[\d.]+(?:\/\d+)?)([~p*]*)$/.exec(tok);
       if (!m) throw new Error(`${label} bar ${bi + 1}: bad token "${tok}"`);
       const parts: RawPart[] =
         m[1] === 'r'
           ? []
           : m[1].split('+').map((p) => {
-              const pm = /^([A-G][#b]?-?\d)(?:@([GDAE])(\d))?$/.exec(p);
+              const pm = /^([A-G][#b]?-?\d)(?:\/([A-G][#b]?-?\d))?(?:@([GDAE])(\d))?$/.exec(p);
               if (!pm) throw new Error(`${label} bar ${bi + 1}: bad note "${p}" in "${tok}"`);
               return {
                 name: pm[1],
-                override: pm[2]
-                  ? { string: STRINGS.indexOf(pm[2] as 'G') as StringIndex, finger: Number(pm[3]) as Finger }
+                alt: pm[2],
+                override: pm[3]
+                  ? { string: STRINGS.indexOf(pm[3] as 'G') as StringIndex, finger: Number(pm[4]) as Finger }
                   : undefined,
               };
             });
@@ -237,18 +271,22 @@ function parseTrack(src: string, beatsPerBar: number, label: string): RawEvent[]
         const start = beat - graces.length * GRACE_BEATS;
         const prev = out[out.length - 1];
         if (prev && prev.kind !== 'grace' && prev.beat + prev.beats > start) prev.beats = Math.max(GRACE_BEATS, start - prev.beat);
-        graces.forEach((g, i) => out.push({ beat: start + i * GRACE_BEATS, beats: GRACE_BEATS, parts: g, kind: 'grace' }));
+        graces.forEach((g, i) =>
+          out.push({ beat: start + i * GRACE_BEATS, beats: GRACE_BEATS, parts: g, kind: 'grace', tremolo: false }),
+        );
         graces = [];
       }
 
       const beats = parseBeats(m[2]);
       const kind: NoteKind = m[3].includes('p') ? 'pizz' : 'bow';
+      const tremolo = m[3].includes('*');
       const prev = out[out.length - 1];
-      const key = (ps: RawPart[]) => ps.map((p) => p.name).join('+');
+      const key = (ps: RawPart[]) => ps.map((p) => p.name + (p.alt ? '/' + p.alt : '')).join('+');
       if (tiePending && prev && prev.kind === kind && key(prev.parts) === key(parts)) {
         prev.beats += beats;
+        prev.tremolo ||= tremolo;
       } else {
-        out.push({ beat, beats, parts, kind });
+        out.push({ beat, beats, parts, kind, tremolo });
       }
       tiePending = m[3].includes('~');
       beat += beats;

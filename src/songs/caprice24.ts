@@ -81,6 +81,7 @@ const VAR9 = `
 
 export const CAPRICE_24: SongDef = {
   id: 'caprice24',
+  shortTitle: '카프리스 24번',
   title: 'Caprice No.24 (주제 · 1 · 3 · 9변주)',
   composer: 'N. Paganini · Op.1',
   credit: 'Mutopia #2000 (Samuel Rummel, CC BY-SA 4.0)',

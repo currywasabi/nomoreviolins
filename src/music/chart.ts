@@ -21,6 +21,8 @@ import { noteToMidi, type Finger, type Fingering, type StringIndex, type Tuning,
 export interface SongDef {
   id: string;
   title: string;
+  /** 메인 페이지 곡 칸에 쓰는 짧은 이름 */
+  shortTitle?: string;
   composer: string;
   /** 출처·라이선스 표기 (곡 정보에 보여 줌) */
   credit?: string;

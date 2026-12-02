@@ -5,7 +5,9 @@ import { DebugHud } from './debug/hud';
 import { Overlay } from './ui/overlay';
 import { controlsGuide } from './ui/controlsGuide';
 import { SpeedButton } from './ui/speedButton';
-import { SongButton } from './ui/songButton';
+import { SongMenu } from './ui/songMenu';
+import { difficultyStars, keyName } from './music/difficulty';
+import { loadBest, saveIfBest } from './game/records';
 import { KeyboardState } from './input/keyboard';
 import { GRID_QAZ, type FingeringScheme } from './input/fingering';
 import { Bow } from './input/bow';
@@ -28,7 +30,11 @@ import { PlayerView } from './render/playerView';
 import { Dancers } from './render/dancers';
 import { PAPER } from './render/style';
 
-type State = 'title' | 'playing' | 'paused' | 'finished';
+/** menu = 메인 페이지(곡 선택, 미리듣기) / title = 고른 곡의 조작법 안내 */
+type State = 'menu' | 'title' | 'playing' | 'paused' | 'finished';
+
+/** 메인 페이지 미리듣기 음량(전체 음량 배율) */
+const PREVIEW_VOLUME = 0.35;
 
 /** 곡 시작 전 준비 시간(초, 곡 시간) */
 const LEAD_IN = 2.0;
@@ -48,10 +54,11 @@ async function boot(): Promise<void> {
   await app.init({ resizeTo: window, background: PAPER, antialias: true });
   root.appendChild(app.canvas);
 
-  // 곡: 좌상단 버튼으로 바꾼다. 주소 ?song=caprice24 로 처음 곡을 고를 수도 있다
+  // 곡: 메인 페이지에서 고른다. 주소 ?song=caprice24 로 처음 선택될 곡을 정할 수도 있다
+  const charts = SONGS.map(buildChart);
   const songId = new URLSearchParams(location.search).get('song');
   let songIndex = Math.max(0, SONGS.findIndex((s) => s.id === songId));
-  let chart = buildChart(SONGS[songIndex]);
+  let chart = charts[songIndex];
   let tuning = chart.tuning;
 
   // 맨 뒤 춤추는 관객 → 탑뷰: 몸통·왼팔 → 바이올린 → 현·왼손·활·오른팔·머리
@@ -76,7 +83,7 @@ async function boot(): Promise<void> {
   /** 활 바꾸기 소리 표현: 마지막으로 반영한 활 바꾸기 횟수 */
   let seenBowChanges = 0;
   let autoStroke = 0;
-  let state: State = 'title';
+  let state: State = 'menu';
   let autoplay = false;
   let usedAutoplay = false;
   let judge = new Judge(chart);
@@ -96,20 +103,74 @@ async function boot(): Promise<void> {
 
   type Banks = { violin: SampleBank; pizz: InstrumentBank; cello: InstrumentBank; organ: InstrumentBank };
   let banks: Banks | null = null;
+  // 오디오 켜기: 브라우저는 사용자 입력 전엔 소리를 막는다 → 첫 클릭·키에서 한 번
+  let audioStarting: Promise<void> | null = null;
+  const ensureAudio = (): Promise<void> => {
+    if (voice) return Promise.resolve();
+    const b = banks;
+    if (!b) return Promise.resolve();
+    audioStarting ??= (async () => {
+      await Tone.start();
+      mixer = new Mixer();
+      voice = new ViolinStrings(mixer.ctx, b.violin, mixer.violin);
+      pizz = new PizzPlayer(mixer.ctx, b.pizz, mixer.violin);
+      accomp = makeAccompaniment();
+    })();
+    return audioStarting;
+  };
+
   const overlay = new Overlay(document.body, async () => {
     if (!banks) return; // 샘플을 다 불러오기 전엔 시작 안 함
-    if (!voice) {
-      await Tone.start(); // 사용자 제스처 안에서 오디오 활성화
-      mixer = new Mixer();
-      voice = new ViolinStrings(mixer.ctx, banks.violin, mixer.violin);
-      pizz = new PizzPlayer(mixer.ctx, banks.pizz, mixer.violin);
-      accomp = makeAccompaniment();
-    }
+    await ensureAudio();
     requestLock();
   });
   const titleSub = () => `${chart.title} — ${chart.composer}${chart.credit ? ` · 악보 ${chart.credit}` : ''}`;
   let guide = controlsGuide(scheme, tuning);
-  overlay.show('No More Violins', '샘플 불러오는 중…', guide);
+
+  /** 오버레이 아래에 붙일 '곡 선택으로' 버튼 */
+  const withBack = (body?: Node): HTMLElement => {
+    const wrap = document.createElement('div');
+    wrap.className = 'guide';
+    if (body) wrap.append(body);
+    const b = document.createElement('button');
+    b.className = 'overlay-btn';
+    b.textContent = '♪ 곡 선택으로';
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      goMenu();
+    });
+    wrap.append(b);
+    return wrap;
+  };
+
+  // 메인 페이지: 왼쪽 레코드판 + 오른쪽 곡 정보
+  const menu = new SongMenu(
+    document.body,
+    SONGS.length,
+    SONGS.map((s) => s.shortTitle ?? s.title),
+    (i) => ({
+      title: charts[i].title,
+      composer: charts[i].composer,
+      stars: difficultyStars(charts[i]),
+      lengthSec: charts[i].length,
+      bpm: charts[i].bpm,
+      key: keyName(charts[i]),
+      credit: charts[i].credit,
+      best: loadBest(SONGS[i].id),
+    }),
+    (i) => startPreview(i),
+    () => stopPreview(),
+    (i) => pickSong(i),
+    () => {
+      ensureAudio().then(() => {
+        menu.setStatus('휠 · 끌기 · ↑↓ 로 고르기 · 클릭 또는 Enter 로 시작');
+        if (state === 'menu' && !previewing) startPreview(menu.selected);
+      });
+    },
+    songIndex,
+  );
+  menu.show(songIndex);
+  menu.setStatus('샘플 불러오는 중…');
   const ctx = Tone.getContext().rawContext;
   const base = `${import.meta.env.BASE_URL}samples/`;
   Promise.all([
@@ -120,11 +181,12 @@ async function boot(): Promise<void> {
   ])
     .then(([v, p, c, o]) => {
       banks = { violin: v, pizz: p, cello: c, organ: o };
-      overlay.show('No More Violins', `${titleSub()} · 클릭해서 시작`, guide);
+      menu.setStatus('아무 곳이나 누르면 미리듣기가 나와요 · 휠 · 끌기 · ↑↓ 로 고르기');
+      if (state === 'title') overlay.show('No More Violins', `${titleSub()} · 클릭해서 시작`, withBack(guide));
     })
     .catch((e) => {
       console.error(e);
-      overlay.show('No More Violins', '샘플을 불러오지 못했습니다 (콘솔 확인)');
+      menu.setStatus('샘플을 불러오지 못했습니다 (콘솔 확인)');
     });
 
   // 곡 템포 배속. 커서가 보이는 시작/일시정지 화면에서 누를 수 있다.
@@ -141,31 +203,67 @@ async function boot(): Promise<void> {
     );
   }
 
-  // 곡 전환: 채보·판정·노트·반주·음 배정·안내를 새 곡으로 바꾸고, 다음 클릭에 처음부터 시작
-  const songButton = new SongButton(
-    document.body,
-    SONGS.map((s) => /\(([^)]+)\)/.exec(s.title)?.[1] ?? s.title),
-    songIndex,
-    (i) => {
-      songIndex = i;
-      chart = buildChart(SONGS[i]);
-      tuning = chart.tuning;
-      judge = new Judge(chart);
-      app.stage.removeChild(notes.root);
-      notes.root.destroy({ children: true });
-      notes = new NoteView(chart, (p) => scheme.keyLabel(p) ?? '○');
-      app.stage.addChild(notes.root);
-      player.setTuning(tuning);
-      accomp?.stopAll();
-      accomp = makeAccompaniment();
-      voice?.silence();
-      scheme.reset();
-      dancers.reset();
-      guide = controlsGuide(scheme, tuning);
-      state = 'title';
-      overlay.show('No More Violins', `${titleSub()} · 클릭해서 시작`, guide);
-    },
-  );
+  // 곡 바꾸기: 채보·판정·노트·반주·음 배정·안내를 새 곡으로
+  function setSong(i: number): void {
+    songIndex = i;
+    chart = charts[i];
+    tuning = chart.tuning;
+    judge = new Judge(chart);
+    app.stage.removeChild(notes.root);
+    notes.root.destroy({ children: true });
+    notes = new NoteView(chart, (p) => scheme.keyLabel(p) ?? '○');
+    app.stage.addChild(notes.root);
+    player.setTuning(tuning);
+    accomp?.stopAll();
+    accomp = makeAccompaniment();
+    voice?.silence();
+    scheme.reset();
+    dancers.reset();
+    guide = controlsGuide(scheme, tuning);
+  }
+
+  // 메인 페이지 미리듣기: 선택된 곡을 자동 연주로 작게, 끝나면 처음부터
+  let previewing = false;
+  function startPreview(i: number): void {
+    if (state !== 'menu' || !voice) return;
+    if (i !== songIndex) setSong(i);
+    clock.start(-0.4);
+    judge.reset();
+    scheme.reset();
+    accomp?.seek(clock.now);
+    mixer?.setVolume(PREVIEW_VOLUME, 0.6);
+    previewing = true;
+  }
+  function stopPreview(fade = 0.2): void {
+    if (!previewing) return;
+    previewing = false;
+    mixer?.setVolume(0, fade);
+    voice?.silence();
+    accomp?.stopAll();
+  }
+
+  /** 메인 페이지에서 곡을 고름 → 조작법 안내 화면 */
+  function pickSong(i: number): void {
+    stopPreview(0.1);
+    if (i !== songIndex) setSong(i);
+    mixer?.setVolume(1, 0.3);
+    menu.hide();
+    state = 'title';
+    overlay.show('No More Violins', banks ? `${titleSub()} · 클릭해서 시작` : '샘플 불러오는 중…', withBack(guide));
+  }
+
+  /** 일시정지·결과·안내 화면 → 메인 페이지 */
+  function goMenu(): void {
+    state = 'menu'; // 먼저 바꿔야 포인터 잠금 해제가 '일시정지'로 안 잡힌다
+    if (document.pointerLockElement) document.exitPointerLock();
+    voice?.silence();
+    accomp?.stopAll();
+    keys.clear();
+    bow.release();
+    overlay.hide();
+    mixer?.setVolume(0, 0.05);
+    menu.show(songIndex); // 멈춰 있으면 잠시 뒤 미리듣기가 다시 시작된다
+  }
 
   // P: 자동 연주(모범 연주) 켜고 끄기
   window.addEventListener('keydown', (e) => {
@@ -196,7 +294,7 @@ async function boot(): Promise<void> {
       bow.release();
       voice?.silence();
       accomp?.stopAll();
-      overlay.show('일시정지', '클릭해서 재개 · 좌상단에서 곡 바꾸기', controlsGuide(scheme, tuning, true));
+      overlay.show('일시정지', '클릭해서 재개', withBack(controlsGuide(scheme, tuning, true)));
     }
   });
 
@@ -208,11 +306,16 @@ async function boot(): Promise<void> {
     bow.release();
     document.exitPointerLock();
     const r = judge.result();
+    // 최고 기록: 자동 연주를 쓴 판은 저장하지 않는다
+    const best =
+      !usedAutoplay &&
+      saveIfBest(SONGS[songIndex].id, { score: r.score, grade: r.grade, maxCombo: r.maxCombo, accuracy: r.accuracy });
     overlay.show(
       `${r.grade} — ${r.comment}`,
-      `점수 ${r.score.toLocaleString()} · 최대 콤보 ${r.maxCombo} · 정확도 ${(r.accuracy * 100).toFixed(1)}% · 완벽 ${r.perfect}/${r.total}` +
+      `${best ? '최고 기록! · ' : ''}점수 ${r.score.toLocaleString()} · 최대 콤보 ${r.maxCombo} · 정확도 ${(r.accuracy * 100).toFixed(1)}% · 완벽 ${r.perfect}/${r.total}` +
         (usedAutoplay ? ' · (자동 연주 사용)' : '') +
         ' · 클릭해서 다시 하기',
+      withBack(),
     );
   };
 
@@ -231,8 +334,8 @@ async function boot(): Promise<void> {
   let prevNow = -Infinity;
   app.ticker.add((ticker) => {
     const dt = ticker.deltaMS / 1000;
-    songButton.visible = state !== 'playing';
-    const now = state === 'title' ? -LEAD_IN : clock.now;
+    const inPreview = state === 'menu' && previewing;
+    const now = state === 'title' || (state === 'menu' && !previewing) ? -LEAD_IN : clock.now;
     const { note } = judge.candidates(now);
     // 지금(또는 곧) 개방현을 요구하는 노트가 있으면, 키 없이 켜거나 튕길 때 그 현의 개방음
     const hint = judge.openStringHint(now);
@@ -251,8 +354,8 @@ async function boot(): Promise<void> {
     let fingerTrem = false;
     let articulate = false;
 
-    if (autoplay && state === 'playing') {
-      usedAutoplay = true;
+    if ((autoplay && state === 'playing') || inPreview) {
+      if (state === 'playing') usedAutoplay = true;
       // 모범 연주: 꾸밈음 > 활 노트 > 피치카토 순으로 지금 노트를 채보대로 짚는다
       const ev =
         chart.melody.find((n) => n.kind === 'grace' && now >= n.time && now < n.time + n.duration) ??
@@ -306,7 +409,7 @@ async function boot(): Promise<void> {
 
     let midis = fingerings.map((f) => pitchOf(tuning, f));
     let pluckedStrings: number[] = [];
-    if (state === 'playing') {
+    if (state === 'playing' || inPreview) {
       judged = judge.update({ now, fingerings, sounding: tone.gain > 0, pluck, tremolo, fingerTremolo: fingerTrem });
       // 맞는 키면 악보의 정확한 음(반음 옮겨 짚는 음, 더블스톱의 개방현, 왼손 트레몰로의 번갈아 짚는 음 포함)
       const sound = judged.soundParts;
@@ -315,6 +418,7 @@ async function boot(): Promise<void> {
       guard(() => voice?.update(soundFingerings, soundMidis, tone));
       if (articulate && tone.gain > 0) guard(() => voice?.articulate());
       for (const r of judge.takeRatings()) {
+        if (inPreview) continue; // 미리듣기는 판정 표시 없음
         notes.rate(r);
         if (r.broke) dancers.comboBroke();
       }
@@ -327,7 +431,12 @@ async function boot(): Promise<void> {
       fingerings = soundFingerings;
       midis = soundMidis;
       guard(() => accomp?.update(now, clock.rate));
-      if (now > chart.length + TAIL) finish();
+      if (inPreview && now > chart.length + 1) {
+        // 미리듣기: 끝나면 처음부터
+        clock.start(-0.5);
+        judge.reset();
+        accomp?.seek(clock.now);
+      } else if (state === 'playing' && now > chart.length + TAIL) finish();
     }
 
     guard(() =>
@@ -342,7 +451,7 @@ async function boot(): Promise<void> {
         plucked: pluckedStrings,
       }),
     );
-    guard(() => notes.update(layout, now, judge, judged.state, note, state !== 'title'));
+    guard(() => notes.update(layout, now, judge, judged.state, note, state !== 'title' && state !== 'menu'));
     guard(() =>
       dancers.update(layout, {
         beat: state === 'title' || now < 0 ? null : now / (60 / chart.bpm),

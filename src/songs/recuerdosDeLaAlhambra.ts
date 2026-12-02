@@ -20,6 +20,7 @@ import { A_MINOR_FIRST_POSITION } from '../music/pitch';
  */
 export const RECUERDOS_DE_LA_ALHAMBRA: SongDef = {
   id: 'alhambra',
+  shortTitle: '알함브라 궁전의 추억',
   title: 'Recuerdos de la Alhambra (알함브라 궁전의 추억)',
   composer: 'F. Tárrega',
   credit: 'Mutopia #810 (Stewart Holmes, CC BY-SA 3.0)',

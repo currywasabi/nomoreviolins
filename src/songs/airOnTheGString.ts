@@ -16,6 +16,7 @@ import { D_MAJOR_FIRST_POSITION } from '../music/pitch';
  */
 export const AIR_ON_THE_G_STRING: SongDef = {
   id: 'air',
+  shortTitle: 'G선상의 아리아',
   title: 'Air (G선상의 아리아)',
   composer: 'J.S. Bach · BWV 1068',
   cheer: '바흐가 무덤에서 기립박수',

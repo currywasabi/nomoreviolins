@@ -73,24 +73,6 @@ html, body {
   font: 900 22px var(--font);
   cursor: pointer;
 }
-.song-btn {
-  position: fixed;
-  top: 14px;
-  left: 14px;
-  z-index: 10;
-  max-width: 46vw;
-  padding: 6px 14px;
-  background: var(--paper);
-  color: var(--ink);
-  border: var(--line) solid var(--ink);
-  border-radius: 14px;
-  box-shadow: 3px 3px 0 var(--ink);
-  font: 900 18px var(--font);
-  text-align: left;
-  cursor: pointer;
-}
-.song-btn[hidden] { display: none; }
-.song-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
 .speed-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
 
 .hud {
@@ -104,3 +86,149 @@ html, body {
   white-space: pre;
   pointer-events: none;
 }
+
+/* ── 메인 페이지 (곡 선택): 왼쪽 레코드판 + 오른쪽 곡 정보 */
+.menu {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  background: var(--paper);
+  overflow: hidden;
+  user-select: none;
+}
+.menu[hidden] { display: none; }
+.menu-logo {
+  position: absolute;
+  top: 18px;
+  left: 22px;
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: 1px;
+}
+.menu-left {
+  --R: min(40vh, 27vw);
+  --cx: calc(var(--R) * 0.42);
+  position: absolute;
+  inset: 0 50% 0 0;
+  cursor: grab;
+  touch-action: none;
+}
+.menu-left.dragging { cursor: grabbing; }
+.menu-disc {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--cx) - var(--R));
+  width: calc(var(--R) * 2);
+  height: calc(var(--R) * 2);
+  border-radius: 50%;
+  background: var(--paper);
+  border: 5px solid var(--ink);
+  box-shadow: 6px 6px 0 var(--ink);
+  box-sizing: border-box;
+}
+.menu-groove {
+  position: absolute;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+  opacity: 0.3;
+}
+.menu-disc-label {
+  position: absolute;
+  inset: 33%;
+  border-radius: 50%;
+  border: 4px solid var(--ink);
+  background: var(--paper);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-weight: 900;
+  font-size: calc(var(--R) * 0.075);
+  line-height: 1.1;
+}
+.menu-disc-label::after {
+  /* 가운데 구멍 */
+  content: '';
+  position: absolute;
+  width: 9%;
+  height: 9%;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.menu-disc-label span { transform: translateY(-38%); }
+.menu-item {
+  --near: 0;
+  position: absolute;
+  left: calc(var(--cx) + var(--x) * var(--R) * 1.06);
+  top: calc(50% + var(--y) * var(--R) * 1.06);
+  transform: translate(0, -50%) scale(calc(0.82 + 0.3 * var(--near)));
+  transform-origin: left center;
+  padding: 8px 18px;
+  max-width: 44vw;
+  white-space: nowrap;
+  background: var(--paper);
+  color: var(--ink);
+  border: var(--line) solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 3px 3px 0 var(--ink);
+  font: 900 22px var(--font);
+  cursor: pointer;
+}
+.menu-item[hidden] { display: none; }
+.menu-item.selected { background: var(--ink); color: var(--paper); }
+.menu-info {
+  position: absolute;
+  top: 50%;
+  right: 6vw;
+  width: min(40vw, 560px);
+  transform: translateY(-50%);
+}
+.menu-composer { font-size: 18px; font-weight: 700; }
+.menu-title { margin: 6px 0 10px; font-size: 40px; line-height: 1.15; font-weight: 900; }
+.menu-stars { font-size: 30px; letter-spacing: 3px; }
+.menu-stars span { color: #d4d4d4; }
+.menu-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 18px;
+  margin: 18px 0;
+  font-size: 18px;
+}
+.menu-facts dt { font-weight: 900; }
+.menu-facts dd { margin: 0; }
+.menu-best b { font-weight: 900; }
+.menu-cta {
+  display: inline-block;
+  margin: 6px 0 0;
+  padding: 10px 22px;
+  border: var(--line) solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 3px 3px 0 var(--ink);
+  font-size: 20px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.menu-cta:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+.menu-credit { margin: 16px 0 0; font-size: 13px; opacity: 0.6; }
+.menu-status {
+  position: absolute;
+  left: 22px;
+  bottom: 16px;
+  margin: 0;
+  font-size: 15px;
+  opacity: 0.75;
+}
+
+/* 일시정지·결과 화면의 '곡 선택으로' 버튼 */
+.overlay-btn {
+  margin-top: 6px;
+  padding: 8px 20px;
+  background: var(--paper);
+  color: var(--ink);
+  border: var(--line) solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 3px 3px 0 var(--ink);
+  font: 900 18px var(--font);
+  cursor: pointer;
+}
+.overlay-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }

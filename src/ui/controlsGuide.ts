@@ -42,7 +42,7 @@ export function controlsGuide(scheme: FingeringScheme, tuning: Tuning, compact =
     ['○↔E 같은 두 글자', ' = 왼손 트레몰로: 두 운지를 빠르게 번갈아 짚기'],
     ['+ 표시 · 작은 동그라미', ' = 스페이스로 왼손 피치카토 · 꾸밈음은 제때 따닥 짚기'],
     ['아래 줄일수록 높은 음', ' · 같은 줄(현)에선 가장 아래 키가 이깁니다'],
-    ['Esc', ' 일시정지 · 우상단 배속(일시정지 중 클릭) · P 자동 연주'],
+    ['Esc', ' 일시정지 · 배속은 시작 버튼 옆이나 일시정지 화면에서 · P 자동 연주 · H 디버그 표시'],
   ]) {
     const li = el('li');
     li.append(el('b', undefined, b), document.createTextNode(t));

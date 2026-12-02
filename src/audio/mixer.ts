@@ -14,6 +14,14 @@ export class Mixer {
   readonly violin: GainNode;
   readonly accompaniment: GainNode;
   private readonly master: GainNode;
+  private readonly user: GainNode;
+
+  /** 사용자 음량(0..1). 1 = 기본(최대) — 깨짐 방지 계산이 이 기준이라 1을 넘기지 않는다 */
+  setUserVolume(v: number): void {
+    const t = this.ctx.currentTime;
+    this.user.gain.cancelScheduledValues(t);
+    this.user.gain.setTargetAtTime(Math.max(0, Math.min(1, v)), t, 0.03);
+  }
 
   constructor() {
     this.ctx = Tone.getContext().rawContext as unknown as AudioContext;
@@ -26,9 +34,13 @@ export class Mixer {
     limiter.release.value = 0.12;
     limiter.connect(ctx.destination);
 
+    // master(미리듣기 페이드) → user(사용자 음량, 최대 1 = 지금 음량) → 리미터
+    this.user = ctx.createGain();
+    this.user.gain.value = 1;
+    this.user.connect(limiter);
     this.master = ctx.createGain();
     this.master.gain.value = 1;
-    this.master.connect(limiter);
+    this.master.connect(this.user);
 
     this.violin = ctx.createGain();
     this.violin.gain.value = 0.3;

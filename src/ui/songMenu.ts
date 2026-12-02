@@ -58,6 +58,8 @@ export class SongMenu {
     /** 첫 입력(오디오 켜기용) */
     private readonly onFirstInput: () => void,
     start = 0,
+    /** 시작 버튼 옆에 붙일 부품(배속 고르기 등) */
+    private readonly extra?: HTMLElement,
   ) {
     this.pos = this.target = start;
     this.el = div('menu');
@@ -133,7 +135,7 @@ export class SongMenu {
       setTimeout(() => left.classList.remove('dragging'), 0);
     });
     window.addEventListener('keydown', (e) => {
-      if (!this.visible) return;
+      if (!this.visible || document.body.classList.contains('modal-open')) return;
       if (e.code === 'ArrowDown') this.target = Math.round(this.target) + 1;
       else if (e.code === 'ArrowUp') this.target = Math.round(this.target) - 1;
       else if (e.code === 'Enter' || e.code === 'NumpadEnter') this.onPick(this.index(Math.round(this.target)));
@@ -172,6 +174,12 @@ export class SongMenu {
   /** 아래쪽 안내 한 줄 (불러오는 중 / 클릭하면 소리 등) */
   setStatus(text: string): void {
     this.status.textContent = text;
+  }
+
+  /** 미리듣기를 다시 시작하게(탭이 다시 보일 때 등): 멈춰 있으면 잠시 뒤 onFocus 가 다시 불린다 */
+  refocus(): void {
+    this.focused = -1;
+    this.settledFor = 0;
   }
 
   /** 기록이 바뀌었을 때 등 */
@@ -261,7 +269,7 @@ export class SongMenu {
         <dt>조성</dt><dd>${s.key}</dd>
         <dt>내 최고</dt><dd class="menu-best">${best}</dd>
       </dl>
-      <p class="menu-cta">클릭 또는 Enter로 시작</p>
+      <div class="menu-actions"><button class="menu-cta">▶ 시작 (클릭 · Enter)</button></div>
       <p class="menu-credit"></p>`;
     // 사람이 쓴 글자는 textContent 로
     this.info.querySelector('.menu-composer')!.textContent = s.composer;
@@ -271,6 +279,7 @@ export class SongMenu {
       e.stopPropagation();
       this.onPick(i);
     });
+    if (this.extra) this.info.querySelector('.menu-actions')!.append(this.extra);
   }
 }
 

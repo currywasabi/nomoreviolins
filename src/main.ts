@@ -4,7 +4,7 @@ import { GameClock } from './game/clock';
 import { DebugHud } from './debug/hud';
 import { Overlay } from './ui/overlay';
 import { controlsGuide } from './ui/controlsGuide';
-import { SpeedButton } from './ui/speedButton';
+import { Settings, Countdown, SettingsPanel } from './ui/settings';
 import { SongMenu } from './ui/songMenu';
 import { difficultyStars, keyName } from './music/difficulty';
 import { loadBest, saveIfBest } from './game/records';
@@ -31,13 +31,16 @@ import { Dancers } from './render/dancers';
 import { PAPER } from './render/style';
 
 /** menu = 메인 페이지(곡 선택, 미리듣기) / title = 고른 곡의 조작법 안내 */
-type State = 'menu' | 'title' | 'playing' | 'paused' | 'finished';
+/** resuming = 일시정지에서 돌아오며 3·2·1 세는 중 */
+type State = 'menu' | 'title' | 'playing' | 'paused' | 'resuming' | 'finished';
 
 /** 메인 페이지 미리듣기 음량(전체 음량 배율) */
 const PREVIEW_VOLUME = 0.35;
 
-/** 곡 시작 전 준비 시간(초, 곡 시간) */
-const LEAD_IN = 2.0;
+/** 곡 시작 전 3·2·1 (실제 초. 곡 시간으로는 × 배속) */
+const LEAD_IN = 3.0;
+/** 재개 전 3·2·1 (실제 초) */
+const RESUME_COUNT = 3.0;
 /** 곡이 끝나고 결과 화면까지(초) */
 const TAIL = 1.5;
 /** 자동 연주 때 활 소리 */
@@ -112,6 +115,7 @@ async function boot(): Promise<void> {
     audioStarting ??= (async () => {
       await Tone.start();
       mixer = new Mixer();
+      mixer.setUserVolume(settings.effectiveVolume);
       voice = new ViolinStrings(mixer.ctx, b.violin, mixer.violin);
       pizz = new PizzPlayer(mixer.ctx, b.pizz, mixer.violin);
       accomp = makeAccompaniment();
@@ -119,19 +123,26 @@ async function boot(): Promise<void> {
     return audioStarting;
   };
 
-  const overlay = new Overlay(document.body, async () => {
+  const overlay = new Overlay(document.body, () => {
     if (!banks) return; // 샘플을 다 불러오기 전엔 시작 안 함
-    await ensureAudio();
-    requestLock();
+    requestLock(); // 클릭 안에서 바로 (브라우저가 사용자 입력 안에서만 허락)
+    void ensureAudio();
   });
-  const titleSub = () => `${chart.title} — ${chart.composer}${chart.credit ? ` · 악보 ${chart.credit}` : ''}`;
-  let guide = controlsGuide(scheme, tuning);
 
-  /** 오버레이 아래에 붙일 '곡 선택으로' 버튼 */
-  const withBack = (body?: Node): HTMLElement => {
+  // 배속·음량 (메인 페이지·일시정지·설정 창에서 같은 값)
+  const settings = new Settings(
+    (rate) => clock.setRate(rate),
+    (v) => mixer?.setUserVolume(v),
+  );
+  const countdown = new Countdown(document.body);
+  let resumeEnd = 0;
+  const titleSub = () => `${chart.title} — ${chart.composer}${chart.credit ? ` · 악보 ${chart.credit}` : ''}`;
+
+  /** 오버레이 아래 줄: [부품들…][♪ 곡 선택으로] */
+  const withBack = (...items: Node[]): HTMLElement => {
     const wrap = document.createElement('div');
-    wrap.className = 'guide';
-    if (body) wrap.append(body);
+    wrap.className = 'pause-row';
+    wrap.append(...items);
     const b = document.createElement('button');
     b.className = 'overlay-btn';
     b.textContent = '♪ 곡 선택으로';
@@ -142,6 +153,17 @@ async function boot(): Promise<void> {
     wrap.append(b);
     return wrap;
   };
+
+  // 우상단 설정 · 도움말: 음량 + 조작법(지금 곡의 키 배정). 키 맵핑이 생기면 여기에
+  const settingsPanel = new SettingsPanel(document.body, () => {
+    const section = (t: string) => {
+      const h = document.createElement('p');
+      h.className = 'settings-section';
+      h.textContent = t;
+      return h;
+    };
+    return [section('소리'), settings.volumeSlider(), section(`조작법 — ${SONGS[songIndex].shortTitle ?? chart.title}`), controlsGuide(scheme, tuning)];
+  });
 
   // 메인 페이지: 왼쪽 레코드판 + 오른쪽 곡 정보
   const menu = new SongMenu(
@@ -168,6 +190,7 @@ async function boot(): Promise<void> {
       });
     },
     songIndex,
+    settings.speedPicker(),
   );
   menu.show(songIndex);
   menu.setStatus('샘플 불러오는 중…');
@@ -182,15 +205,13 @@ async function boot(): Promise<void> {
     .then(([v, p, c, o]) => {
       banks = { violin: v, pizz: p, cello: c, organ: o };
       menu.setStatus('아무 곳이나 누르면 미리듣기가 나와요 · 휠 · 끌기 · ↑↓ 로 고르기');
-      if (state === 'title') overlay.show('No More Violins', `${titleSub()} · 클릭해서 시작`, withBack(guide));
+      if (state === 'title') overlay.show('No More Violins', `${titleSub()} · 클릭해서 시작`, withBack(settings.speedPicker()));
     })
     .catch((e) => {
       console.error(e);
       menu.setStatus('샘플을 불러오지 못했습니다 (콘솔 확인)');
     });
 
-  // 곡 템포 배속. 커서가 보이는 시작/일시정지 화면에서 누를 수 있다.
-  new SpeedButton(document.body, (rate) => clock.setRate(rate));
 
   function makeAccompaniment(): Accompaniment | null {
     if (!mixer || !banks) return null;
@@ -219,7 +240,6 @@ async function boot(): Promise<void> {
     voice?.silence();
     scheme.reset();
     dancers.reset();
-    guide = controlsGuide(scheme, tuning);
   }
 
   // 메인 페이지 미리듣기: 선택된 곡을 자동 연주로 작게, 끝나면 처음부터
@@ -242,15 +262,29 @@ async function boot(): Promise<void> {
     accomp?.stopAll();
   }
 
-  /** 메인 페이지에서 곡을 고름 → 조작법 안내 화면 */
+  /**
+   * 메인 페이지에서 곡을 고름 → 바로 3·2·1 뒤 시작.
+   * 커서 잠금이 막히면(Esc 직후 등) '클릭해서 시작' 화면으로 대신한다.
+   */
   function pickSong(i: number): void {
     stopPreview(0.1);
     if (i !== songIndex) setSong(i);
     mixer?.setVolume(1, 0.3);
     menu.hide();
     state = 'title';
-    overlay.show('No More Violins', banks ? `${titleSub()} · 클릭해서 시작` : '샘플 불러오는 중…', withBack(guide));
+    if (!banks) {
+      overlay.show('No More Violins', '샘플 불러오는 중…', withBack());
+      return;
+    }
+    requestLock(); // 클릭·Enter 안에서 바로
+    void ensureAudio();
   }
+  document.addEventListener('pointerlockerror', () => {
+    if (state === 'title' || state === 'finished')
+      overlay.show('No More Violins', `${titleSub()} · 클릭해서 시작`, withBack(settings.speedPicker()));
+    else if (state === 'paused')
+      overlay.show('일시정지', '클릭해서 재개', withBack(settings.speedPicker(), settings.volumeSlider()));
+  });
 
   /** 일시정지·결과·안내 화면 → 메인 페이지 */
   function goMenu(): void {
@@ -265,6 +299,18 @@ async function boot(): Promise<void> {
     menu.show(songIndex); // 멈춰 있으면 잠시 뒤 미리듣기가 다시 시작된다
   }
 
+  // 탭이 백그라운드로 가면 브라우저가 화면 루프를 멈춘다 → 마지막 음이 계속 울리지 않게 미리듣기를 끄고,
+  // 다시 보이면 잠시 뒤 처음부터 다시 튼다
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      stopPreview(0.05);
+      voice?.silence();
+      accomp?.stopAll();
+    } else if (state === 'menu') {
+      menu.refocus();
+    }
+  });
+
   // P: 자동 연주(모범 연주) 켜고 끄기
   window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyP' && !e.repeat) autoplay = !autoplay;
@@ -273,28 +319,32 @@ async function boot(): Promise<void> {
   document.addEventListener('pointerlockchange', () => {
     const locked = document.pointerLockElement === app.canvas;
     if (locked) {
+      settingsPanel.close();
       if (state === 'paused') {
-        clock.resume();
-      } else {
-        clock.start(-LEAD_IN); // 새로 시작(처음 또는 다시 하기)
+        // 재개: 3·2·1 동안 시계는 멈춰 있고, 끝나면 이어서
+        state = 'resuming';
+        resumeEnd = performance.now() / 1000 + RESUME_COUNT;
+      } else if (state === 'title' || state === 'finished') {
+        clock.start(-LEAD_IN * clock.rate); // 새로 시작: 3·2·1 하는 동안 노트가 흘러온다
         judge.reset();
         fingerTremolo.reset();
         notes.clearRatings();
         dancers.reset();
         usedAutoplay = autoplay;
         scheme.reset();
+        accomp?.seek(clock.now);
+        state = 'playing';
       }
-      accomp?.seek(clock.now);
-      state = 'playing';
       overlay.hide();
-    } else if (state === 'playing') {
+    } else if (state === 'playing' || state === 'resuming') {
       state = 'paused';
       clock.pause();
       keys.clear();
       bow.release();
       voice?.silence();
       accomp?.stopAll();
-      overlay.show('일시정지', '클릭해서 재개', withBack(controlsGuide(scheme, tuning, true)));
+      countdown.set(0);
+      overlay.show('일시정지', '클릭해서 재개', withBack(settings.speedPicker(), settings.volumeSlider()));
     }
   });
 
@@ -335,6 +385,21 @@ async function boot(): Promise<void> {
   app.ticker.add((ticker) => {
     const dt = ticker.deltaMS / 1000;
     const inPreview = state === 'menu' && previewing;
+    settingsPanel.buttonVisible = state !== 'playing' && state !== 'resuming';
+    // 3·2·1: 시작(곡 시간 0 이전)과 재개
+    if (state === 'resuming') {
+      const left = resumeEnd - performance.now() / 1000;
+      countdown.set(Math.ceil(left));
+      if (left <= 0) {
+        clock.resume();
+        accomp?.seek(clock.now);
+        state = 'playing';
+      }
+    } else if (state === 'playing' && clock.now < 0) {
+      countdown.set(Math.min(3, Math.ceil(-clock.now / clock.rate)));
+    } else {
+      countdown.set(0);
+    }
     const now = state === 'title' || (state === 'menu' && !previewing) ? -LEAD_IN : clock.now;
     const { note } = judge.candidates(now);
     // 지금(또는 곧) 개방현을 요구하는 노트가 있으면, 키 없이 켜거나 튕길 때 그 현의 개방음

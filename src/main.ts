@@ -9,7 +9,7 @@ import { KeyboardState } from './input/keyboard';
 import { GRID_QAZ, type FingeringScheme } from './input/fingering';
 import { Bow } from './input/bow';
 import { STRINGS, midiName, pitchOf, type Fingering } from './music/pitch';
-import { buildChart } from './music/chart';
+import { buildChart, partsLabel, type ChartNote } from './music/chart';
 import { Judge, type JudgeFrame } from './game/judge';
 import { NoteView } from './render/noteView';
 import { AIR_ON_THE_G_STRING } from './songs/airOnTheGString';
@@ -19,6 +19,7 @@ import { SampleBank } from './audio/sampleBank';
 import { InstrumentBank } from './audio/instrumentBank';
 import { Mixer } from './audio/mixer';
 import { Accompaniment } from './audio/accompaniment';
+import { PizzPlayer } from './audio/pizzPlayer';
 import { computeLayout } from './render/layout';
 import { ViolinView } from './render/violinView';
 import { PlayerView } from './render/playerView';
@@ -58,25 +59,26 @@ async function boot(): Promise<void> {
   const hud = new DebugHud(document.body);
   const keys = new KeyboardState();
   const scheme: FingeringScheme = GRID_QAZ;
-  keys.watch(scheme.codes);
+  keys.watch([...scheme.codes, 'Space']);
   const bow = new Bow(app.canvas);
   let state: State = 'title';
   let autoplay = false;
   let usedAutoplay = false;
   const judge = new Judge(chart);
-  const notes = new NoteView(chart, (n) => scheme.keyLabel(n) ?? '○');
+  const notes = new NoteView(chart, (p) => scheme.keyLabel(p) ?? '○');
   app.stage.addChild(notes.root);
 
   // 오디오는 첫 클릭(오디오 활성화) 뒤에 만든다
   let voice: ViolinStrings | null = null;
   let accomp: Accompaniment | null = null;
+  let pizz: PizzPlayer | null = null;
 
   const requestLock = () => {
     // Esc 직후엔 브라우저가 잠깐 재잠금을 거부할 수 있음 → 오버레이를 다시 누르면 됨
     Promise.resolve(app.canvas.requestPointerLock()).catch(() => {});
   };
 
-  type Banks = { violin: SampleBank; cello: InstrumentBank; organ: InstrumentBank };
+  type Banks = { violin: SampleBank; pizz: InstrumentBank; cello: InstrumentBank; organ: InstrumentBank };
   let banks: Banks | null = null;
   const overlay = new Overlay(document.body, async () => {
     if (!banks) return; // 샘플을 다 불러오기 전엔 시작 안 함
@@ -84,6 +86,7 @@ async function boot(): Promise<void> {
       await Tone.start(); // 사용자 제스처 안에서 오디오 활성화
       const mixer = new Mixer();
       voice = new ViolinStrings(mixer.ctx, banks.violin, mixer.violin);
+      pizz = new PizzPlayer(mixer.ctx, banks.pizz, mixer.violin);
       accomp = new Accompaniment(
         mixer.ctx,
         chart,
@@ -101,11 +104,12 @@ async function boot(): Promise<void> {
   const base = `${import.meta.env.BASE_URL}samples/`;
   Promise.all([
     SampleBank.load(ctx, `${base}violin/`),
+    InstrumentBank.load(ctx, `${base}violin-pizz/`),
     InstrumentBank.load(ctx, `${base}cello/`),
     InstrumentBank.load(ctx, `${base}organ/`),
   ])
-    .then(([v, c, o]) => {
-      banks = { violin: v, cello: c, organ: o };
+    .then(([v, p, c, o]) => {
+      banks = { violin: v, pizz: p, cello: c, organ: o };
       overlay.show('No More Violins', `${titleSub} · 클릭해서 시작`, guide);
     })
     .catch((e) => {
@@ -173,52 +177,73 @@ async function boot(): Promise<void> {
     }
   };
 
+  let prevSpace = false;
+  let prevNow = -Infinity;
   app.ticker.add((ticker) => {
     const dt = ticker.deltaMS / 1000;
     const now = state === 'title' ? -LEAD_IN : clock.now;
-    const { note, neighbors } = judge.candidates(now);
-    // 개방현 노트(경계 근처의 다음 개방현 노트 포함)면 키 없이 켤 때 그 현의 개방음
-    const openNote = [note, ...neighbors].find((n) => n && n.finger === 0);
-    if (openNote) scheme.setOpenString(openNote.string);
+    const { note } = judge.candidates(now);
+    // 지금(또는 곧) 개방현을 요구하는 노트가 있으면, 키 없이 켜거나 튕길 때 그 현의 개방음
+    const hint = judge.openStringHint(now);
+    if (hint !== null) scheme.setOpenString(hint);
+
+    const spaceDown = keys.isDown('Space');
+    let pluck = spaceDown && !prevSpace;
+    prevSpace = spaceDown;
 
     let fingerings: Fingering[];
-    let midis: number[];
     let tone: BowTone = bowTone(false, 0);
     let bowPosition = bow.position;
     let bowContact = bow.contact;
-    let judged: JudgeFrame = { state: 'idle', note: null, matched: null };
+    let judged: JudgeFrame = { state: 'idle', note: null, matched: null, plucked: null };
 
     if (autoplay && state === 'playing') {
       usedAutoplay = true;
-      // 모범 연주: 채보대로 짚고, 노트마다 활 방향을 바꿔 가며 켠다
-      fingerings = note ? [{ string: note.string, finger: note.finger }] : scheme.resolve(keys);
-      midis = note ? [note.midi] : fingerings.map((f) => pitchOf(tuning, f));
-      if (note) {
-        const i = chart.melody.indexOf(note);
-        const t = (now - note.time) / note.duration;
+      // 모범 연주: 꾸밈음 > 활 노트 > 피치카토 순으로 지금 노트를 채보대로 짚는다
+      const ev =
+        chart.melody.find((n) => n.kind === 'grace' && now >= n.time && now < n.time + n.duration) ??
+        note ??
+        chart.melody.find((n) => n.kind === 'pizz' && now >= n.time && now < n.time + Math.max(n.duration, 0.15));
+      fingerings = ev ? keysFor(ev) : scheme.resolve(keys);
+      pluck = chart.melody.some((n) => n.kind === 'pizz' && prevNow < n.time && n.time <= now);
+      if (ev && ev.kind !== 'pizz') {
+        const bowNote = note ?? ev;
+        const i = chart.melody.indexOf(bowNote);
+        const t = Math.min(1, Math.max(0, (now - bowNote.time) / bowNote.duration));
         bowPosition = i % 2 === 0 ? 0.15 + 0.7 * t : 0.85 - 0.7 * t;
         bowContact = true;
         tone = AUTO_TONE;
       } else {
         bowContact = false;
       }
-      if (state === 'playing') judged = judge.update(now, fingerings, tone.gain > 0);
     } else {
       fingerings = scheme.resolve(keys);
-      midis = fingerings.map((f) => pitchOf(tuning, f));
       if (state === 'playing') {
         bow.update(dt);
         tone = bowTone(bow.contact, bow.speedPx);
         bowPosition = bow.position;
         bowContact = bow.contact;
-        judged = judge.update(now, fingerings, tone.gain > 0);
-        // 맞는 키면 악보의 정확한 음(반음 옮겨 짚는 음 포함)
-        if (judged.matched) midis = [judged.matched.midi];
       }
     }
+    prevNow = now;
 
+    let midis = fingerings.map((f) => pitchOf(tuning, f));
+    let pluckedStrings: number[] = [];
     if (state === 'playing') {
-      guard(() => voice?.update(fingerings, midis, tone));
+      judged = judge.update({ now, fingerings, sounding: tone.gain > 0, pluck });
+      // 맞는 키면 악보의 정확한 음(반음 옮겨 짚는 음, 더블스톱의 개방현 포함)
+      const sound = judged.matched;
+      const soundFingerings = sound ? sound.parts : fingerings;
+      const soundMidis = sound ? sound.parts.map((p) => p.midi) : midis;
+      guard(() => voice?.update(soundFingerings, soundMidis, tone));
+      if (pluck) {
+        const pp = judged.plucked;
+        const pm = pp ? pp.parts.map((p) => p.midi) : midis;
+        pluckedStrings = (pp ? pp.parts : fingerings).map((f) => f.string);
+        guard(() => pizz?.pluck(pm));
+      }
+      fingerings = soundFingerings;
+      midis = soundMidis;
       guard(() => accomp?.update(now, clock.rate));
       if (now > chart.length + TAIL) finish();
     }
@@ -232,13 +257,18 @@ async function boot(): Promise<void> {
         soundGain: tone.gain,
         bowPosition,
         bowContact,
+        plucked: pluckedStrings,
       }),
     );
     guard(() => notes.update(layout, now, judge, judged.state, note, state !== 'title'));
 
     const next = chart.melody.find((n) => n.time > now);
-    const label = (n: typeof note) =>
-      n ? `${scheme.keyLabel(n) ?? '○'} (${STRINGS[n.string]}현 ${midiName(n.midi)})` : '-';
+    const label = (n: ChartNote | null | undefined) =>
+      n
+        ? `${n.kind === 'bow' ? '' : n.kind === 'grace' ? '꾸밈 ' : '피치 '}${partsLabel(n.parts, (f) => scheme.keyLabel(f))} (${n.parts
+            .map((p) => `${STRINGS[p.string]}현 ${midiName(p.midi)}`)
+            .join(' + ')})`
+        : '-';
     const beat = now / (60 / chart.bpm);
     hud.set({
       fps: Math.round(ticker.FPS),
@@ -246,7 +276,7 @@ async function boot(): Promise<void> {
       time: state === 'title' ? '-' : `${now.toFixed(2)}s (x${clock.rate})`,
       bar: beat < 0 ? '준비' : `${Math.floor(beat / chart.beatsPerBar) + 1}마디 ${Math.floor(beat % chart.beatsPerBar) + 1}박`,
       note: label(note),
-      next: label(next ?? null),
+      next: label(next),
       keys: keys.heldCodes().map((c) => c.replace('Key', '')).join(' ') || '-',
       finger: fingerings
         .map((f, i) => `${STRINGS[f.string]}${f.finger === 0 ? '○' : f.finger}→${midiName(midis[i])}`)
@@ -259,6 +289,12 @@ async function boot(): Promise<void> {
       ...(error ? { error: error.slice(0, 80) } : {}),
     });
   });
+}
+
+/** 이 노트를 내려면 실제로 누를 운지: 짚는 음들(없으면 개방현 하나). 더블스톱의 개방현은 자동이라 빠짐 */
+function keysFor(n: ChartNote): Fingering[] {
+  const fingered = n.parts.filter((p) => p.finger > 0).map(({ string, finger }) => ({ string, finger }));
+  return fingered.length > 0 ? fingered : [{ string: n.parts[0].string, finger: 0 }];
 }
 
 function bowBar(p: number, width = 20): string {

@@ -16,6 +16,8 @@ export interface PlayerFrame {
   /** 활 위치 0(프로그)..1(팁) */
   bowPosition: number;
   bowContact: boolean;
+  /** 이번 프레임에 왼손 피치카토로 튕긴 현들 */
+  plucked?: readonly number[];
 }
 
 /**
@@ -29,6 +31,8 @@ export class PlayerView {
   /** 손가락 1~4 끝 위치(평활) */
   private tips: (Pt | null)[] = [null, null, null, null];
   private bowLift = 0;
+  /** 현별 튕긴 떨림 (1 → 0으로 줄어듦) */
+  private pluckDecay = [0, 0, 0, 0];
 
   constructor(private readonly tuning: Tuning) {}
 
@@ -52,13 +56,16 @@ export class PlayerView {
     for (let s = 0; s < 4; s++) {
       const fi = f.fingerings.findIndex((x) => x.string === s);
       const fg = fi >= 0 ? f.fingerings[fi] : undefined;
-      const sounding = !!fg && f.soundGain > 0;
+      if (f.plucked?.includes(s)) this.pluckDecay[s] = 1;
+      this.pluckDecay[s] *= Math.exp(-f.dt / 0.25);
+      const level = Math.max(fg && f.soundGain > 0 ? f.soundGain : 0, this.pluckDecay[s]);
+      const sounding = level > 0.02 && (!!fg || this.pluckDecay[s] > 0.02);
       const stopY = fg && fg.finger > 0 ? L.stopY(this.actualSemis(s, f.midis[fi])) : L.nutY;
       const w = (0.9 + s * -0.15 + 0.6) * u; // G현이 가장 굵다
       front.moveTo(L.stringX(s, L.nutY), L.nutY);
       if (sounding) {
         front.lineTo(L.stringX(s, stopY), stopY);
-        const amp = f.soundGain * 2.2 * u;
+        const amp = level * 2.2 * u;
         const n = 18;
         for (let i = 1; i <= n; i++) {
           const t = i / n;

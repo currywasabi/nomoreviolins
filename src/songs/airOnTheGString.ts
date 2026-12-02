@@ -15,6 +15,7 @@ import { D_MAJOR_FIRST_POSITION } from '../music/pitch';
  *   - 조성 밖 음(C♮, D♯, G♯)은 손가락을 반음 옮겨 짚음, B5는 E현 3번을 늘려 짚음
  */
 export const AIR_ON_THE_G_STRING: SongDef = {
+  id: 'air',
   title: 'Air (G선상의 아리아)',
   composer: 'J.S. Bach · BWV 1068',
   bpm: 32.4, // 54의 60% (게임용으로 느리게)
@@ -22,7 +23,7 @@ export const AIR_ON_THE_G_STRING: SongDef = {
   tuning: D_MAJOR_FIRST_POSITION,
   melody: `
     F#5:4~ |
-    F#5:0.5 B5:0.25@E3 G5:0.25 E5:0.25 D5:0.25 C#5:0.25 D5:0.25 C#5:1 A4:1 |
+    F#5:0.5 B5@E3:0.25 G5:0.25 E5:0.25 D5:0.25 C#5:0.25 D5:0.25 C#5:1 A4:1 |
     A5:2.25 F#5:0.25 C5:0.25 B4:0.25 E5:0.25 D#5:0.25 A5:0.25 G5:0.25 |
     G5:2.25 E5:0.25 B4:0.25 A4:0.25 D5:0.25 C#5:0.25 G5:0.25 F#5:0.25 |
     F#5:1.5 G#5:0.25 A5:0.25 D5:0.5 E5:0.25 F#5:0.5 E5:0.25 E5:0.25 D5:0.25 |

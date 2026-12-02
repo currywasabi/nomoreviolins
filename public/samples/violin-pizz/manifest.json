@@ -1,0 +1,115 @@
+{
+  "source": "VSCO 2 Community Edition (CC0 1.0) — Solo Violin, Pizz",
+  "samples": [
+    {
+      "file": "vln_pizz_G3_rr1.wav",
+      "midi": 55,
+      "rr": 1
+    },
+    {
+      "file": "vln_pizz_G3_rr2.wav",
+      "midi": 55,
+      "rr": 2
+    },
+    {
+      "file": "vln_pizz_A3_rr1.wav",
+      "midi": 57,
+      "rr": 1
+    },
+    {
+      "file": "vln_pizz_A3_rr2.wav",
+      "midi": 57,
+      "rr": 2
+    },
+    {
+      "file": "vln_pizz_C4_rr1.wav",
+      "midi": 60,
+      "rr": 1
+    },
+    {
+      "file": "vln_pizz_C4_rr2.wav",
+      "midi": 60,
+      "rr": 2
+    },
+    {
+      "file": "vln_pizz_E4_rr1.wav",
+      "midi": 64,
+      "rr": 1
+    },
+    {
+      "file": "vln_pizz_E4_rr2.wav",
+      "midi": 64,
+      "rr": 2
+    },
+    {
+      "file": "vln_pizz_G4_rr1.wav",
+      "midi": 67,
+      "rr": 1
+    },
+    {
+      "file": "vln_pizz_G4_rr2.wav",
+      "midi": 67,
+      "rr": 2
+    },
+    {
+      "file": "vln_pizz_A4_rr1.wav",
+      "midi": 69,
+      "rr": 1
+    },
+    {
+      "file": "vln_pizz_A4_rr2.wav",
+      "midi": 69,
+      "rr": 2
+    },
+    {
+      "file": "vln_pizz_C5_rr1.wav",
+      "midi": 72,
+      "rr": 1
+    },
+    {
+      "file": "vln_pizz_C5_rr2.wav",
+      "midi": 72,
+      "rr": 2
+    },
+    {
+      "file": "vln_pizz_E5_rr1.wav",
+      "midi": 76,
+      "rr": 1
+    },
+    {
+      "file": "vln_pizz_E5_rr2.wav",
+      "midi": 76,
+      "rr": 2
+    },
+    {
+      "file": "vln_pizz_G5_rr1.wav",
+      "midi": 79,
+      "rr": 1
+    },
+    {
+      "file": "vln_pizz_G5_rr2.wav",
+      "midi": 79,
+      "rr": 2
+    },
+    {
+      "file": "vln_pizz_A5_rr1.wav",
+      "midi": 81,
+      "rr": 1
+    },
+    {
+      "file": "vln_pizz_A5_rr2.wav",
+      "midi": 81,
+      "rr": 2
+    },
+    {
+      "file": "vln_pizz_E6_rr1.wav",
+      "midi": 88,
+      "rr": 1
+    },
+    {
+      "file": "vln_pizz_E6_rr2.wav",
+      "midi": 88,
+      "rr": 2
+    }
+  ]
+}

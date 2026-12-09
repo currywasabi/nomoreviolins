@@ -1,5 +1,5 @@
 import type { SongDef } from '../music/chart';
-import { RECUERDOS_DE_LA_ALHAMBRA } from './recuerdosDeLaAlhambra';
+import { CANON_PARTS } from './canon';
 
 /**
  * 함께 연주하는 곡. 파트마다 채보(SongDef)가 따로 있고, 파트 수가 곧 방 정원이다.
@@ -17,13 +17,17 @@ export interface MultiSongDef {
   parts: readonly MultiPart[];
 }
 
-/** 임시: 알함브라 한 곡을 3명이 똑같은 채보로 (캐논 채보가 나오면 교체) */
-export const ALHAMBRA_TRIO: MultiSongDef = {
-  id: 'alhambra-trio',
-  title: RECUERDOS_DE_LA_ALHAMBRA.title,
-  composer: RECUERDOS_DE_LA_ALHAMBRA.composer,
-  parts: [1, 2, 3].map((n) => ({ label: `바이올린 ${n}`, song: RECUERDOS_DE_LA_ALHAMBRA })),
+/** 파헬벨의 캐논: 1st → 2nd → 3rd 순서로 2마디씩 늦게 들어오는 돌림노래 (파트 수 = 정원 3) */
+export const PACHELBEL_CANON: MultiSongDef = {
+  id: 'pachelbel-canon',
+  title: 'Canon in D (파헬벨의 캐논)',
+  composer: 'J. Pachelbel',
+  parts: [
+    { label: '1st 바이올린 · 8초 뒤 입장', song: CANON_PARTS[0] },
+    { label: '2nd 바이올린 · 16초 뒤 입장', song: CANON_PARTS[1] },
+    { label: '3rd 바이올린 · 24초 뒤 입장', song: CANON_PARTS[2] },
+  ],
 };
 
 /** 지금은 한 곡 고정 (곡 고르기 UI 없음) */
-export const MULTI_SONG: MultiSongDef = ALHAMBRA_TRIO;
+export const MULTI_SONG: MultiSongDef = PACHELBEL_CANON;

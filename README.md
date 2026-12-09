@@ -135,6 +135,16 @@ npm run dev
 - 옮기기: LilyPond 원본을 해석하고 같은 원본의 MIDI 와 음 순서를 대조(불일치 0).
 - 가단조 1포지션 음 배정(`A_MINOR_FIRST_POSITION`). 1포지션 밖 고음은 한 옥타브 아래 같은 음이름 키.
 
+## 합주 (함께 연주) — 파헬벨의 캐논
+
+- 메인 화면의 "👥 함께 연주" → 방 만들기/4자리 코드로 입장 → 파트 선택 → 방장이 시작. 서버 없이 PeerJS(WebRTC P2P)로 연결한다.
+  구조: `src/net/`(통신·방·대기방·시계 동기화·시작 절차·연주 상태 전송), `src/game/ensemble.ts`(다른 파트 소리·자동 연주), `src/ui/lobbyModal.ts`.
+- 채보: `src/songs/canon.ts` (3파트), 곡 정의: `src/songs/multi.ts`. 1st·2nd·3rd 가 같은 선율을 2마디(8초)씩 늦게 들어오는 돌림노래, 파트 수 = 방 정원(3).
+- 출처: [Mutopia #2047](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=2047) "Canon per 3 Violini e Basso" — IMSLP 원본, Michael Fischer v. Mollard 조판, **CC BY 4.0**. 채보 파일도 이 표기를 따른다.
+- 편곡: 원곡 공통 선율 25개 변주(2마디씩) 중 10개(주제 → 4분 → 8분 → 16분 런 → 엇박 → 서정 → 붙임줄 → 마무리)를 골랐다. 모든 변주가 같은 8음 베이스(D A B F# G D G A) 위에 있어 일부만 써도 화성이 맞다.
+  ♩=60, 4/4, 약 108초. 베이스(첼로 피치카토) 2마디 도입 뒤 1st(8초) → 2nd(16초) → 3rd(24초) 입장, 끝맺음은 원곡 그대로라 마지막 마디에서 A4·F#4·D4 + 첼로 D 의 D장조 화음에 모인다.
+  1포지션 음역(G3~A5)을 넘는 음(원곡 B5·C#6)은 한 옥타브 내려 썼다. 사람이 안 치는 파트는 자동 연주로 채운다.
+
 ## 기술 스택
 
 TypeScript · Vite · PixiJS v8 · Tone.js / Web Audio API · Pointer Lock API

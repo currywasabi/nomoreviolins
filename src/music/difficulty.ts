@@ -4,7 +4,7 @@ import type { Chart } from './chart';
  * 난이도 별(1~5). 채보에서 자동 계산.
  *   초당 노트 수(배속 1) + 들어 있는 주법 가짓수 × 0.8
  *   (더블스톱·꾸밈음·피치카토·활 트레몰로·왼손 트레몰로)
- * 지금 곡: 아리아 ★1, 알함브라 ★2, 카프리스 24번 ★5
+ * 지금 곡: 아리아 ★1, 알함브라 ★2, 캐논(1st) ★2, 카프리스 24번 ★5
  */
 export function difficultyStars(chart: Chart): number {
   const nps = chart.melody.length / Math.max(1, chart.length);

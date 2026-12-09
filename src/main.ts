@@ -11,6 +11,8 @@ import { MULTI_SONG } from './songs/multi';
 import { ClockSync } from './net/clockSync';
 import { Session, type GoInfo, type PrepareInfo } from './net/session';
 import type { Lobby } from './net/lobby';
+import { PlaySender } from './net/playSync';
+import { Ensemble } from './game/ensemble';
 import { difficultyStars, keyName } from './music/difficulty';
 import { loadBest, saveIfBest } from './game/records';
 import { KeyboardState } from './input/keyboard';
@@ -50,6 +52,14 @@ interface MultiRun {
   have: number;
   need: number;
   partLabel: string;
+  /** 파트별 채보 / 주인 / 내 파트 번호 / 준비 못 한 채 시작된 사람들 */
+  charts: Chart[];
+  owners: (string | null)[];
+  myPart: number;
+  absent: string[];
+  /** 연주 중에만 있다: 내 연주 상태 전송 / 다른 파트 소리 */
+  sender: PlaySender | null;
+  ensemble: Ensemble | null;
 }
 
 /** 메인 페이지 미리듣기 음량(전체 음량 배율) */
@@ -201,6 +211,7 @@ async function boot(): Promise<void> {
     return [
       section('소리'),
       settings.volumeSlider(),
+      ...(multi ? [settings.teamVolumeSlider()] : []),
       section('노트'),
       settings.noteSpeedPicker(),
       section(`조작법 — ${SONGS[songIndex].shortTitle ?? chart.title}`),
@@ -326,7 +337,21 @@ async function boot(): Promise<void> {
     const sync = new ClockSync(lobby.room);
     sync.start(); // 방에 들어오자마자 방장 시계와의 차이를 재기 시작 (시작 신호 전에 끝난다)
     const session = new Session(lobby, sync);
-    const run: MultiRun = { lobby, sync, session, goAt: null, have: 0, need: 0, partLabel: '' };
+    const run: MultiRun = {
+      lobby,
+      sync,
+      session,
+      goAt: null,
+      have: 0,
+      need: 0,
+      partLabel: '',
+      charts: [],
+      owners: [],
+      myPart: 0,
+      absent: [],
+      sender: null,
+      ensemble: null,
+    };
     multi = run;
     session.onPrepare((p) => prepareMulti(run, p));
     session.onReadyState((r) => {
@@ -339,6 +364,7 @@ async function boot(): Promise<void> {
 
   function teardownMulti(): void {
     if (!multi) return;
+    multi.ensemble?.dispose();
     multi.session.dispose();
     multi.sync.dispose();
     multi = null;
@@ -354,7 +380,11 @@ async function boot(): Promise<void> {
     lobbyModal.hide();
     menu.hide();
     clock.setRate(1); // 합주는 곡 템포 고정
-    applyChart(buildChart(part.song));
+    run.charts = MULTI_SONG.parts.map((q) => buildChart(q.song));
+    run.owners = p.parts;
+    run.myPart = p.myPart;
+    run.absent = [];
+    applyChart(run.charts[p.myPart]);
     run.partLabel = part.label;
     run.goAt = null;
     run.have = 0;
@@ -397,6 +427,25 @@ async function boot(): Promise<void> {
     autoplay = false;
     scheme.reset();
     accomp?.seek(clock.now);
+    // 내 연주 상태를 보내고, 다른 파트(사람·자동 연주) 소리를 낸다
+    run.ensemble?.dispose();
+    run.ensemble =
+      mixer && banks && pizz
+        ? new Ensemble({
+            room: run.lobby.room,
+            charts: run.charts,
+            owners: run.owners,
+            myPart: run.myPart,
+            absent: run.absent,
+            ctx: mixer.ctx,
+            bank: banks.violin,
+            dest: mixer.violin,
+            pizz,
+            teamVolume: () => settings.teamVolume,
+            goAt: run.goAt,
+          })
+        : null;
+    run.sender = new PlaySender(run.lobby.room);
     state = 'playing';
     overlay.hide();
   }
@@ -404,6 +453,7 @@ async function boot(): Promise<void> {
   function goMulti(run: MultiRun, g: GoInfo): void {
     if (multi !== run) return;
     run.goAt = g.localAt;
+    run.absent = g.absentIds;
     if (state === 'waiting') startMultiPlay(run);
     else if (state === 'title') showMultiOverlay(run); // 아직 준비 못 함 → '이미 시작됐어요' 로 바뀜
   }
@@ -539,6 +589,11 @@ async function boot(): Promise<void> {
     bow.release();
     document.exitPointerLock();
     lockHint.hidden = true;
+    if (multi) {
+      multi.ensemble?.dispose(); // 다른 파트 소리를 끊는다
+      multi.ensemble = null;
+      multi.sender = null;
+    }
     const r = judge.result();
     // 최고 기록: 자동 연주를 쓴 판은 저장하지 않는다
     const best =
@@ -677,6 +732,12 @@ async function boot(): Promise<void> {
         const pm = pp ? pp.parts.map((p) => p.midi) : midis;
         pluckedStrings = (pp ? pp.parts : fingerings).map((f) => f.string);
         guard(() => pizz?.pluck(pm));
+        if (multi && state === 'playing') multi.sender?.pluck(now, pm);
+      }
+      if (multi && state === 'playing') {
+        const sounding = soundFingerings.map((f, i) => ({ string: f.string, midi: soundMidis[i] }));
+        multi.sender?.frame(now, sounding, tone, articulate && tone.gain > 0);
+        guard(() => multi?.ensemble?.update(now));
       }
       fingerings = soundFingerings;
       midis = soundMidis;

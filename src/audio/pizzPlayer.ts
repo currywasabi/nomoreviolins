@@ -8,9 +8,10 @@ export class PizzPlayer {
     private readonly destination: AudioNode,
   ) {}
 
-  pluck(midis: readonly number[]): void {
+  /** volume: 합주에서 타인·자동 연주 파트는 작게 (기본 1) */
+  pluck(midis: readonly number[], volume = 1): void {
     const t = this.ctx.currentTime;
-    const level = 0.8 / Math.sqrt(Math.max(1, midis.length));
+    const level = (0.8 * volume) / Math.sqrt(Math.max(1, midis.length));
     for (const midi of midis) {
       const s = this.bank.pick(midi);
       const src = this.ctx.createBufferSource();

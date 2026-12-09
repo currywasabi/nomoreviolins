@@ -62,6 +62,7 @@ export class Room {
   };
   private joinWaiter: JoinWaiter | null = null;
   private closed = false;
+  private joinsOpen = true;
 
   private constructor(
     readonly code: string,
@@ -140,6 +141,11 @@ export class Room {
     for (const id of targets) this.transport.send(id, channel, env);
   }
 
+  /** 방장 전용: 연주가 시작되면 새 입장을 막고, 대기방으로 돌아오면 다시 연다 */
+  setJoinsOpen(open: boolean): void {
+    this.joinsOpen = open;
+  }
+
   leave(): void {
     if (this.closed) return;
     this.closed = true;
@@ -184,7 +190,7 @@ export class Room {
     switch (m.t) {
       case 'hello': {
         if (this.others.has(id)) return;
-        if (this.isHost && this.others.size + 1 >= this.capacity) {
+        if (this.isHost && (!this.joinsOpen || this.others.size + 1 >= this.capacity)) {
           this.sendInternal(id, { t: 'full' });
           this.transport.close(id);
           return;

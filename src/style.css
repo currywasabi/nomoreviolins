@@ -409,3 +409,20 @@ html, body {
 .lobby-part.taken { cursor: default; opacity: 0.55; }
 .lobby-foot { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
 .menu-cta-multi { margin-left: 0; }
+
+/* 합주 중 커서가 풀렸을 때 안내 */
+.lock-hint {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  padding: 8px 18px;
+  background: var(--paper);
+  border: var(--line) solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 3px 3px 0 var(--ink);
+  font: 900 16px var(--font);
+  pointer-events: none;
+}
+.lock-hint[hidden] { display: none; }

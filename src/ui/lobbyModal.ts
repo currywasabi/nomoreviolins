@@ -30,6 +30,10 @@ export interface LobbyModalHooks {
   onClose(): void;
   /** 방장이 [시작]을 누름 */
   onStart(lobby: Lobby): void;
+  /** 방에 들어감(만들었거나 입장함) */
+  onEnter(lobby: Lobby): void;
+  /** 모달 쪽에서 방을 떠남(나가기·방장이 방을 닫음). main 이 직접 떠날 땐 불리지 않는다 */
+  onLeave(): void;
 }
 
 export class LobbyModal {
@@ -43,6 +47,8 @@ export class LobbyModal {
   private error = '';
   private nick = loadNick();
   private codeInput = '';
+  /** 연주가 시작돼 모달을 숨겨 둔 상태: 방은 유지하고, 방장 이탈로 대기방을 닫지 않는다 */
+  private inGame = false;
 
   constructor(
     parent: HTMLElement,
@@ -71,6 +77,7 @@ export class LobbyModal {
   }
 
   open(): void {
+    this.inGame = false;
     this.error = '';
     this.busy = false;
     this.root.hidden = false;
@@ -80,10 +87,25 @@ export class LobbyModal {
   }
 
   close(): void {
+    const inRoom = this.lobby !== null;
     this.leave();
     this.root.hidden = true;
     document.body.classList.remove('modal-open');
+    if (inRoom) this.hooks.onLeave();
     this.hooks.onClose();
+  }
+
+  /** 연주가 시작됨: 방은 그대로 두고 모달만 치운다 */
+  hide(): void {
+    this.inGame = true;
+    this.root.hidden = true;
+    document.body.classList.remove('modal-open');
+  }
+
+  /** main 이 연주를 끝내고 방을 떠날 때 */
+  leaveRoom(): void {
+    this.inGame = false;
+    this.leave();
   }
 
   // ---- 방 입퇴장 ----
@@ -124,11 +146,14 @@ export class LobbyModal {
     this.offs = [
       lobby.onChange(() => this.render()),
       lobby.onClosed(() => {
+        if (this.inGame) return;
         this.leave();
         this.error = '방장이 방을 닫았어요';
+        this.hooks.onLeave();
         this.render();
       }),
     ];
+    this.hooks.onEnter(lobby);
   }
 
   private leave(): void {

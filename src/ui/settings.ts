@@ -7,6 +7,7 @@ export const SPEEDS = [0.5, 1, 2] as const;
 const VOLUME_KEY = 'nomoreviolins.volume';
 const MUTE_KEY = 'nomoreviolins.muted';
 const NOTE_SPEED_KEY = 'nomoreviolins.noteSpeed';
+const TEAM_VOLUME_KEY = 'nomoreviolins.teamVolume';
 /** 노트 속도(스크롤 속도) 고르기 */
 export const NOTE_SPEEDS = [0.5, 0.75, 1, 1.5, 2, 3] as const;
 
@@ -18,6 +19,8 @@ export class Settings {
   muted = false;
   /** 노트 속도(스크롤 속도). 곡 배속과 별개 */
   noteSpeed = 1;
+  /** (합주) 다른 연주자·자동 연주 소리 크기 0..1 */
+  teamVolume = 0.7;
   private readonly renders: (() => void)[] = [];
 
   constructor(
@@ -28,6 +31,8 @@ export class Settings {
       const v = Number(localStorage.getItem(VOLUME_KEY));
       if (localStorage.getItem(VOLUME_KEY) !== null && Number.isFinite(v)) this.volume = Math.max(0, Math.min(1, v));
       this.muted = localStorage.getItem(MUTE_KEY) === '1';
+      const tv = localStorage.getItem(TEAM_VOLUME_KEY);
+      if (tv !== null && Number.isFinite(Number(tv))) this.teamVolume = Math.max(0, Math.min(1, Number(tv)));
       const ns = Number(localStorage.getItem(NOTE_SPEED_KEY));
       if ((NOTE_SPEEDS as readonly number[]).includes(ns)) this.noteSpeed = ns;
     } catch {
@@ -110,6 +115,39 @@ export class Settings {
       return { b, v };
     });
     const render = () => buttons.forEach(({ b, v }) => b.classList.toggle('on', v === get()));
+    this.renders.push(render);
+    render();
+    return wrap;
+  }
+
+  setTeamVolume(v: number): void {
+    this.teamVolume = Math.max(0, Math.min(1, v));
+    try {
+      localStorage.setItem(TEAM_VOLUME_KEY, String(this.teamVolume));
+    } catch {
+      // 무시
+    }
+    this.refresh();
+  }
+
+  /** (합주) 팀원 소리 슬라이더: 0~100% */
+  teamVolumeSlider(): HTMLElement {
+    const wrap = el('label', 'vol');
+    wrap.addEventListener('click', (e) => e.stopPropagation());
+    const text = el('span', 'seg-label', '팀원 소리');
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.min = '0';
+    input.max = '100';
+    input.step = '5';
+    const pct = el('span', 'vol-pct');
+    input.addEventListener('input', () => this.setTeamVolume(Number(input.value) / 100));
+    input.addEventListener('pointerdown', (e) => e.stopPropagation());
+    wrap.append(text, input, pct);
+    const render = () => {
+      input.value = String(Math.round(this.teamVolume * 100));
+      pct.textContent = `${Math.round(this.teamVolume * 100)}%`;
+    };
     this.renders.push(render);
     render();
     return wrap;

@@ -6,6 +6,13 @@ import { Overlay } from './ui/overlay';
 import { controlsGuide } from './ui/controlsGuide';
 import { Settings, Countdown, SettingsPanel } from './ui/settings';
 import { SongMenu } from './ui/songMenu';
+import { LobbyModal } from './ui/lobbyModal';
+import { MULTI_SONG } from './songs/multi';
+import { ClockSync } from './net/clockSync';
+import { Session, type GoInfo, type PrepareInfo } from './net/session';
+import type { Lobby } from './net/lobby';
+import { PlaySender } from './net/playSync';
+import { Ensemble } from './game/ensemble';
 import { difficultyStars, keyName } from './music/difficulty';
 import { loadBest, saveIfBest } from './game/records';
 import { KeyboardState } from './input/keyboard';
@@ -13,7 +20,7 @@ import { GRID_QAZ, type FingeringScheme } from './input/fingering';
 import { Bow } from './input/bow';
 import { FingerTremolo } from './input/fingerTremolo';
 import { STRINGS, midiName, pitchOf, type Fingering } from './music/pitch';
-import { buildChart, partsLabel, type ChartNote } from './music/chart';
+import { buildChart, partsLabel, type Chart, type ChartNote } from './music/chart';
 import { Judge, type JudgeFrame } from './game/judge';
 import { NoteView } from './render/noteView';
 import { SONGS } from './songs';
@@ -32,7 +39,28 @@ import { PAPER } from './render/style';
 
 /** menu = 메인 페이지(곡 선택, 미리듣기) / title = 고른 곡의 조작법 안내 */
 /** resuming = 일시정지에서 돌아오며 3·2·1 세는 중 */
-type State = 'menu' | 'title' | 'playing' | 'paused' | 'resuming' | 'finished';
+type State = 'menu' | 'title' | 'waiting' | 'playing' | 'paused' | 'resuming' | 'finished';
+/** (합주) waiting = 커서를 잠그고 준비를 마친 채 다른 사람·시작 신호를 기다리는 중. title 은 합주에선 '준비 화면' */
+
+/** 합주 한 판의 연결·진행 정보 */
+interface MultiRun {
+  lobby: Lobby;
+  sync: ClockSync;
+  session: Session;
+  /** 곡 시간 0 이 되는 시각(내 performance.now() ms). 시작 신호 전엔 null */
+  goAt: number | null;
+  have: number;
+  need: number;
+  partLabel: string;
+  /** 파트별 채보 / 주인 / 내 파트 번호 / 준비 못 한 채 시작된 사람들 */
+  charts: Chart[];
+  owners: (string | null)[];
+  myPart: number;
+  absent: string[];
+  /** 연주 중에만 있다: 내 연주 상태 전송 / 다른 파트 소리 */
+  sender: PlaySender | null;
+  ensemble: Ensemble | null;
+}
 
 /** 메인 페이지 미리듣기 음량(전체 음량 배율) */
 const PREVIEW_VOLUME = 0.35;
@@ -94,6 +122,7 @@ async function boot(): Promise<void> {
   let seenBowChanges = 0;
   let autoStroke = 0;
   let state: State = 'menu';
+  let multi: MultiRun | null = null;
   let autoplay = false;
   let usedAutoplay = false;
   let judge = new Judge(chart);
@@ -132,6 +161,7 @@ async function boot(): Promise<void> {
 
   const overlay = new Overlay(document.body, () => {
     if (!banks) return; // 샘플을 다 불러오기 전엔 시작 안 함
+    if (multi && state === 'finished') return; // 합주는 결과 화면에서 다시 시작하지 않는다
     requestLock(); // 클릭 안에서 바로 (브라우저가 사용자 입력 안에서만 허락)
     void ensureAudio();
   });
@@ -142,6 +172,15 @@ async function boot(): Promise<void> {
     (v) => mixer?.setUserVolume(v),
   );
   const countdown = new Countdown(document.body);
+  // 합주엔 일시정지가 없다: 커서가 풀려도 곡은 흐르고, 아무 데나 클릭하면 다시 잠근다
+  const lockHint = document.createElement('div');
+  lockHint.className = 'lock-hint';
+  lockHint.textContent = '커서가 풀렸어요 — 클릭해서 다시 잠그세요 (합주에는 일시정지가 없어요)';
+  lockHint.hidden = true;
+  document.body.append(lockHint);
+  document.addEventListener('pointerdown', () => {
+    if (multi && state === 'playing' && !document.pointerLockElement) requestLock();
+  });
   let resumeEnd = 0;
   const titleSub = () => `${chart.title} — ${chart.composer}${chart.credit ? ` · 악보 ${chart.credit}` : ''}`;
 
@@ -172,6 +211,7 @@ async function boot(): Promise<void> {
     return [
       section('소리'),
       settings.volumeSlider(),
+      ...(multi ? [settings.teamVolumeSlider()] : []),
       section('노트'),
       settings.noteSpeedPicker(),
       section(`조작법 — ${SONGS[songIndex].shortTitle ?? chart.title}`),
@@ -206,6 +246,16 @@ async function boot(): Promise<void> {
     songIndex,
     settings.speedPicker(),
   );
+  // 함께 연주: 메인 화면의 시작 버튼 옆 → 모달 대기방
+  const lobbyModal = new LobbyModal(document.body, MULTI_SONG, {
+    onOpen: () => stopPreview(),
+    onClose: () => menu.refocus(),
+    onStart: () => multi?.session.beginPrepare(),
+    onEnter: (lobby) => enterMulti(lobby),
+    onLeave: () => teardownMulti(),
+  });
+  menu.addAction(lobbyModal.button);
+
   menu.show(songIndex);
   menu.setStatus('샘플 불러오는 중…');
   const ctx = Tone.getContext().rawContext;
@@ -219,7 +269,7 @@ async function boot(): Promise<void> {
     .then(([v, p, c, o]) => {
       banks = { violin: v, pizz: p, cello: c, organ: o };
       menu.setStatus('아무 곳이나 누르면 미리듣기가 나와요 · 휠 · 끌기 · ↑↓ 로 고르기');
-      if (state === 'title') overlay.show('No More Violins', `${titleSub()} · 클릭해서 시작`, withBack(settings.speedPicker()));
+      if (state === 'title' && !multi) overlay.show('No More Violins', `${titleSub()} · 클릭해서 시작`, withBack(settings.speedPicker()));
     })
     .catch((e) => {
       console.error(e);
@@ -241,7 +291,11 @@ async function boot(): Promise<void> {
   // 곡 바꾸기: 채보·판정·노트·반주·음 배정·안내를 새 곡으로
   function setSong(i: number): void {
     songIndex = i;
-    chart = charts[i];
+    applyChart(charts[i]);
+  }
+  /** 채보를 갈아 끼운다 (메인 곡 목록 밖의 곡 = 합주 파트도 이걸로) */
+  function applyChart(c: Chart): void {
+    chart = c;
     tuning = chart.tuning;
     judge = new Judge(chart);
     app.stage.removeChild(notes.root);
@@ -276,6 +330,134 @@ async function boot(): Promise<void> {
     accomp?.stopAll();
   }
 
+  // ---- 합주 ----
+
+  function enterMulti(lobby: Lobby): void {
+    teardownMulti();
+    const sync = new ClockSync(lobby.room);
+    sync.start(); // 방에 들어오자마자 방장 시계와의 차이를 재기 시작 (시작 신호 전에 끝난다)
+    const session = new Session(lobby, sync);
+    const run: MultiRun = {
+      lobby,
+      sync,
+      session,
+      goAt: null,
+      have: 0,
+      need: 0,
+      partLabel: '',
+      charts: [],
+      owners: [],
+      myPart: 0,
+      absent: [],
+      sender: null,
+      ensemble: null,
+    };
+    multi = run;
+    session.onPrepare((p) => prepareMulti(run, p));
+    session.onReadyState((r) => {
+      run.have = r.ready.length;
+      run.need = r.need.length;
+      if (state === 'title' || state === 'waiting') showMultiOverlay(run);
+    });
+    session.onGo((g) => goMulti(run, g));
+  }
+
+  function teardownMulti(): void {
+    if (!multi) return;
+    multi.ensemble?.dispose();
+    multi.session.dispose();
+    multi.sync.dispose();
+    multi = null;
+    lockHint.hidden = true;
+    clock.setRate(settings.rate); // 합주 중 ×1 로 고정했던 배속을 되돌린다
+  }
+
+  /** 방장이 [시작]: 내 파트 채보로 갈아 끼우고 준비 화면 */
+  function prepareMulti(run: MultiRun, p: PrepareInfo): void {
+    if (multi !== run || p.myPart === null) return;
+    const part = MULTI_SONG.parts[p.myPart];
+    stopPreview(0.1);
+    lobbyModal.hide();
+    menu.hide();
+    clock.setRate(1); // 합주는 곡 템포 고정
+    run.charts = MULTI_SONG.parts.map((q) => buildChart(q.song));
+    run.owners = p.parts;
+    run.myPart = p.myPart;
+    run.absent = [];
+    applyChart(run.charts[p.myPart]);
+    run.partLabel = part.label;
+    run.goAt = null;
+    run.have = 0;
+    run.need = p.parts.filter((x) => x !== null).length;
+    mixer?.setVolume(1, 0.3);
+    state = 'title';
+    showMultiOverlay(run);
+  }
+
+  function showMultiOverlay(run: MultiRun): void {
+    const status =
+      run.goAt !== null
+        ? '합주가 이미 시작됐어요 · 클릭해서 합류'
+        : state === 'waiting'
+          ? '준비 완료 · 다른 연주자를 기다리는 중'
+          : '클릭해서 준비';
+    const extra: Node[] = [];
+    if (run.session.isHost && run.goAt === null) {
+      const b = document.createElement('button');
+      b.className = 'overlay-btn';
+      b.textContent = '그냥 시작 (Enter) — 미준비자는 자동 연주';
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        run.session.forceStart();
+      });
+      extra.push(b);
+    }
+    overlay.show('합주 준비', `${chart.title} — ${run.partLabel} · ${status} (${run.have}/${run.need} 준비됨)`, withBack(...extra));
+  }
+
+  /** 시작 시각에 맞춰 곡 시계를 걸고 3·2·1 로 들어간다 (늦게 합류할 땐 이미 흐르는 곡에 들어간다) */
+  function startMultiPlay(run: MultiRun): void {
+    if (run.goAt === null) return;
+    clock.startAtPerf(run.goAt, 0);
+    judge.reset();
+    fingerTremolo.reset();
+    notes.clearRatings();
+    dancers.reset();
+    usedAutoplay = false;
+    autoplay = false;
+    scheme.reset();
+    accomp?.seek(clock.now);
+    // 내 연주 상태를 보내고, 다른 파트(사람·자동 연주) 소리를 낸다
+    run.ensemble?.dispose();
+    run.ensemble =
+      mixer && banks && pizz
+        ? new Ensemble({
+            room: run.lobby.room,
+            charts: run.charts,
+            owners: run.owners,
+            myPart: run.myPart,
+            absent: run.absent,
+            ctx: mixer.ctx,
+            bank: banks.violin,
+            dest: mixer.violin,
+            pizz,
+            teamVolume: () => settings.teamVolume,
+            goAt: run.goAt,
+          })
+        : null;
+    run.sender = new PlaySender(run.lobby.room);
+    state = 'playing';
+    overlay.hide();
+  }
+
+  function goMulti(run: MultiRun, g: GoInfo): void {
+    if (multi !== run) return;
+    run.goAt = g.localAt;
+    run.absent = g.absentIds;
+    if (state === 'waiting') startMultiPlay(run);
+    else if (state === 'title') showMultiOverlay(run); // 아직 준비 못 함 → '이미 시작됐어요' 로 바뀜
+  }
+
   /**
    * 메인 페이지에서 곡을 고름 → 바로 3·2·1 뒤 시작.
    * 커서 잠금이 막히면(Esc 직후 등) '클릭해서 시작' 화면으로 대신한다.
@@ -294,7 +476,10 @@ async function boot(): Promise<void> {
     void ensureAudio();
   }
   document.addEventListener('pointerlockerror', () => {
-    if (state === 'title' || state === 'finished')
+    if (multi && (state === 'title' || state === 'waiting')) {
+      state = 'title';
+      showMultiOverlay(multi);
+    } else if (state === 'title' || state === 'finished')
       overlay.show('No More Violins', `${titleSub()} · 클릭해서 시작`, withBack(settings.speedPicker()));
     else if (state === 'paused')
       overlay.show('일시정지', '클릭해서 재개', withBack(settings.speedPicker(), settings.noteSpeedPicker(), settings.volumeSlider()));
@@ -302,6 +487,11 @@ async function boot(): Promise<void> {
 
   /** 일시정지·결과·안내 화면 → 메인 페이지 */
   function goMenu(): void {
+    if (multi) {
+      teardownMulti();
+      lobbyModal.leaveRoom();
+      setSong(songIndex); // 합주 파트 채보 → 메인에서 고른 곡으로 되돌림
+    }
     state = 'menu'; // 먼저 바꿔야 포인터 잠금 해제가 '일시정지'로 안 잡힌다
     if (document.pointerLockElement) document.exitPointerLock();
     voice?.silence();
@@ -327,13 +517,37 @@ async function boot(): Promise<void> {
 
   // P: 자동 연주(모범 연주) 켜고 끄기
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyP' && !e.repeat) autoplay = !autoplay;
+    if (e.code === 'KeyP' && !e.repeat && !multi) autoplay = !autoplay;
+  });
+
+  // (합주) 방장: Enter = 준비 안 한 사람을 두고 시작 (커서를 잠근 채로도 누를 수 있게)
+  window.addEventListener('keydown', (e) => {
+    if ((e.code === 'Enter' || e.code === 'NumpadEnter') && multi?.session.isHost && multi.goAt === null) {
+      if (state === 'title' || state === 'waiting') multi.session.forceStart();
+    }
   });
 
   document.addEventListener('pointerlockchange', () => {
     const locked = document.pointerLockElement === app.canvas;
     if (locked) {
       settingsPanel.close();
+      lockHint.hidden = true;
+      if (multi && state === 'title') {
+        const run = multi;
+        // 소리가 켜진 뒤에 준비 완료를 알린다(시작 시각을 소리 시계에 걸어야 해서)
+        if (run.goAt !== null) {
+          void ensureAudio().then(() => {
+            if (multi === run && state === 'title') startMultiPlay(run); // 늦게 합류
+          });
+        } else {
+          state = 'waiting';
+          showMultiOverlay(run);
+          void ensureAudio().then(() => {
+            if (multi === run && state === 'waiting') run.session.sendReady();
+          });
+        }
+        return;
+      }
       if (state === 'paused') {
         // 재개: 3·2·1 동안 시계는 멈춰 있고, 끝나면 이어서
         state = 'resuming';
@@ -350,6 +564,11 @@ async function boot(): Promise<void> {
         state = 'playing';
       }
       overlay.hide();
+    } else if (multi && state === 'waiting') {
+      state = 'title'; // 준비 중에 커서 잠금이 풀림: 다시 클릭해서 준비
+      showMultiOverlay(multi);
+    } else if (multi && (state === 'playing' || state === 'resuming')) {
+      lockHint.hidden = false; // 일시정지 없이 곡은 계속 흐른다
     } else if (state === 'playing' || state === 'resuming') {
       state = 'paused';
       clock.pause();
@@ -369,16 +588,23 @@ async function boot(): Promise<void> {
     keys.clear();
     bow.release();
     document.exitPointerLock();
+    lockHint.hidden = true;
+    if (multi) {
+      multi.ensemble?.dispose(); // 다른 파트 소리를 끊는다
+      multi.ensemble = null;
+      multi.sender = null;
+    }
     const r = judge.result();
     // 최고 기록: 자동 연주를 쓴 판은 저장하지 않는다
     const best =
+      !multi &&
       !usedAutoplay &&
       saveIfBest(SONGS[songIndex].id, { score: r.score, grade: r.grade, maxCombo: r.maxCombo, accuracy: r.accuracy });
     overlay.show(
       `${r.grade} — ${r.comment}`,
       `${best ? '최고 기록! · ' : ''}점수 ${r.score.toLocaleString()} · 최대 콤보 ${r.maxCombo} · 정확도 ${(r.accuracy * 100).toFixed(1)}% · 완벽 ${r.perfect}/${r.total}` +
         (usedAutoplay ? ' · (자동 연주 사용)' : '') +
-        ' · 클릭해서 다시 하기',
+        (multi ? '' : ' · 클릭해서 다시 하기'),
       withBack(),
     );
   };
@@ -414,7 +640,7 @@ async function boot(): Promise<void> {
     } else {
       countdown.set(0);
     }
-    const now = state === 'title' || (state === 'menu' && !previewing) ? -LEAD_IN : clock.now;
+    const now = state === 'title' || state === 'waiting' || (state === 'menu' && !previewing) ? -LEAD_IN : clock.now;
     const { note } = judge.candidates(now);
     // 지금(또는 곧) 개방현을 요구하는 노트가 있으면, 키 없이 켜거나 튕길 때 그 현의 개방음
     const hint = judge.openStringHint(now);
@@ -506,6 +732,12 @@ async function boot(): Promise<void> {
         const pm = pp ? pp.parts.map((p) => p.midi) : midis;
         pluckedStrings = (pp ? pp.parts : fingerings).map((f) => f.string);
         guard(() => pizz?.pluck(pm));
+        if (multi && state === 'playing') multi.sender?.pluck(now, pm);
+      }
+      if (multi && state === 'playing') {
+        const sounding = soundFingerings.map((f, i) => ({ string: f.string, midi: soundMidis[i] }));
+        multi.sender?.frame(now, sounding, tone, articulate && tone.gain > 0);
+        guard(() => multi?.ensemble?.update(now));
       }
       fingerings = soundFingerings;
       midis = soundMidis;
@@ -531,11 +763,11 @@ async function boot(): Promise<void> {
       }),
     );
     guard(() =>
-      notes.update(layout, now, judge, judged.state, note, state !== 'title' && state !== 'menu', clock.rate, settings.noteSpeed),
+      notes.update(layout, now, judge, judged.state, note, state !== 'title' && state !== 'waiting' && state !== 'menu', clock.rate, settings.noteSpeed),
     );
     guard(() =>
       dancers.update(layout, {
-        beat: state === 'title' || now < 0 ? null : now / (60 / chart.bpm),
+        beat: state === 'title' || state === 'waiting' || now < 0 ? null : now / (60 / chart.bpm),
         time: performance.now() / 1000,
         dt: state === 'playing' ? dt : 0,
         combo: judge.combo,
@@ -582,5 +814,8 @@ function bowBar(p: number, width = 20): string {
   const i = Math.round(p * width);
   return '[' + '-'.repeat(i) + '|' + '-'.repeat(width - i) + ']';
 }
+
+// 개발 서버에서만: 콘솔에서 멀티 연결을 손으로 확인하는 도구 (window.nmv)
+if (import.meta.env.DEV) void import('./net/devConsole');
 
 boot();

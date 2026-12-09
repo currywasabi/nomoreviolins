@@ -67,6 +67,8 @@ export class Room {
     readonly code: string,
     myId: string,
     name: string,
+    /** 방 정원 (방장이 정함. 입장하는 쪽은 방장의 판단을 따름) */
+    readonly capacity: number,
     factory: TransportFactory,
   ) {
     this.self = { id: myId, name };
@@ -87,10 +89,14 @@ export class Room {
   }
 
   /** 방 만들기. 코드가 겹치면 다른 코드로 다시 시도한다 */
-  static async create(name: string, factory: TransportFactory = defaultFactory): Promise<Room> {
+  static async create(
+    name: string,
+    opts: { capacity?: number; factory?: TransportFactory } = {},
+  ): Promise<Room> {
+    const capacity = Math.min(MAX_PLAYERS, Math.max(1, opts.capacity ?? MAX_PLAYERS));
     for (let i = 0; i < CODE_RETRIES; i++) {
       const code = randomCode();
-      const room = new Room(code, idOfCode(code), name, factory);
+      const room = new Room(code, idOfCode(code), name, capacity, opts.factory ?? defaultFactory);
       try {
         await room.transport.open(room.self.id);
         return room;
@@ -105,7 +111,7 @@ export class Room {
   /** 코드로 입장. 방장이 받아 줄 때까지 기다린다 (없는 방·꽉 찬 방·시간 초과면 NetError) */
   static async join(code: string, name: string, factory: TransportFactory = defaultFactory): Promise<Room> {
     if (!/^\d{4}$/.test(code)) throw new NetError('bad-code', '방 코드는 숫자 4자리입니다');
-    const room = new Room(code, 'nmv-u-' + Math.random().toString(36).slice(2, 10), name, factory);
+    const room = new Room(code, 'nmv-u-' + Math.random().toString(36).slice(2, 10), name, MAX_PLAYERS, factory);
     try {
       await room.transport.open(room.self.id);
       await new Promise<void>((resolve, reject) => {
@@ -178,7 +184,7 @@ export class Room {
     switch (m.t) {
       case 'hello': {
         if (this.others.has(id)) return;
-        if (this.isHost && this.others.size + 1 >= MAX_PLAYERS) {
+        if (this.isHost && this.others.size + 1 >= this.capacity) {
           this.sendInternal(id, { t: 'full' });
           this.transport.close(id);
           return;

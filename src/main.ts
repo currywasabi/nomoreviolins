@@ -6,6 +6,8 @@ import { Overlay } from './ui/overlay';
 import { controlsGuide } from './ui/controlsGuide';
 import { Settings, Countdown, SettingsPanel } from './ui/settings';
 import { SongMenu } from './ui/songMenu';
+import { LobbyModal } from './ui/lobbyModal';
+import { MULTI_SONG } from './songs/multi';
 import { difficultyStars, keyName } from './music/difficulty';
 import { loadBest, saveIfBest } from './game/records';
 import { KeyboardState } from './input/keyboard';
@@ -206,6 +208,14 @@ async function boot(): Promise<void> {
     songIndex,
     settings.speedPicker(),
   );
+  // 함께 연주: 메인 화면의 시작 버튼 옆 → 모달 대기방
+  const lobbyModal = new LobbyModal(document.body, MULTI_SONG, {
+    onOpen: () => stopPreview(),
+    onClose: () => menu.refocus(),
+    onStart: (lobby) => console.log('[multi] 시작 요청 (3단계에서 연결)', lobby.members()),
+  });
+  menu.addAction(lobbyModal.button);
+
   menu.show(songIndex);
   menu.setStatus('샘플 불러오는 중…');
   const ctx = Tone.getContext().rawContext;

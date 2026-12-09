@@ -314,3 +314,98 @@ html, body {
 .settings-section { align-self: stretch; margin: 4px 0 0; font-size: 15px; font-weight: 900; border-top: 2px solid var(--ink); padding-top: 10px; }
 .vol input.muted { opacity: 0.35; }
 .vol-mute { font-size: 14px; padding: 5px 9px; }
+
+/* 함께 연주 모달 (입장 화면 · 대기방) */
+.lobby {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.85);
+}
+.lobby[hidden] { display: none; }
+.lobby-box {
+  width: min(560px, 92vw);
+  max-height: 90vh;
+  overflow: auto;
+  padding: 18px 24px 22px;
+  background: var(--paper);
+  border: var(--line) solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 6px 6px 0 var(--ink);
+}
+.lobby-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.lobby-head h2 { margin: 0; font-size: 26px; font-weight: 900; }
+.lobby-close {
+  padding: 4px 12px;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  font: 900 15px var(--font);
+  cursor: pointer;
+}
+.lobby-view { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.lobby-song { margin: 0; font-size: 15px; opacity: 0.7; }
+.lobby-label { font-size: 14px; font-weight: 900; margin-top: 4px; }
+.lobby-input {
+  padding: 8px 12px;
+  border: var(--line) solid var(--ink);
+  border-radius: 12px;
+  font: 700 18px var(--font);
+  color: var(--ink);
+  background: var(--paper);
+  min-width: 0;
+}
+.lobby-input:focus { outline: none; box-shadow: 3px 3px 0 var(--ink); }
+.lobby-row { display: flex; gap: 10px; }
+.lobby-code-input { flex: 1; letter-spacing: 4px; }
+.lobby-btn {
+  padding: 8px 20px;
+  background: var(--paper);
+  color: var(--ink);
+  border: var(--line) solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 3px 3px 0 var(--ink);
+  font: 900 18px var(--font);
+  cursor: pointer;
+}
+.lobby-btn:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+.lobby-btn:disabled { opacity: 0.4; cursor: default; box-shadow: none; }
+.lobby-or { text-align: center; font-size: 14px; opacity: 0.7; margin: 4px 0; }
+.lobby-msg { margin: 0; font-size: 14px; min-height: 1.3em; opacity: 0.8; }
+.lobby-msg.err { color: #c0392b; font-weight: 900; opacity: 1; }
+.lobby-coderow { display: flex; align-items: center; gap: 12px; }
+.lobby-code { font-size: 34px; letter-spacing: 6px; font-family: monospace; }
+.lobby-copy {
+  padding: 3px 10px;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  font: 900 14px var(--font);
+  cursor: pointer;
+}
+.lobby-members { display: flex; flex-wrap: wrap; gap: 8px; }
+.lobby-chip { padding: 4px 10px; border: 2px solid var(--ink); border-radius: 999px; font-size: 15px; font-weight: 700; }
+.lobby-chip.idle { border-style: dashed; opacity: 0.6; }
+.lobby-parts { display: flex; flex-direction: column; gap: 8px; }
+.lobby-part {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--paper);
+  color: var(--ink);
+  border: var(--line) solid var(--ink);
+  border-radius: 14px;
+  font: 900 17px var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+.lobby-part-who { font-weight: 700; font-size: 15px; }
+.lobby-part.mine { background: var(--ink); color: var(--paper); }
+.lobby-part.taken { cursor: default; opacity: 0.55; }
+.lobby-foot { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
+.menu-cta-multi { margin-left: 0; }

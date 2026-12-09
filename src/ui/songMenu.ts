@@ -251,6 +251,13 @@ export class SongMenu {
   };
 
   private focusedInfo = -1;
+  /** 시작 버튼 옆에 붙는 추가 버튼들 (함께 연주 등) */
+  private readonly actions: HTMLElement[] = [];
+
+  addAction(el: HTMLElement): void {
+    this.actions.push(el);
+    this.focusedInfo = -1; // 정보 칸을 다시 그려 버튼을 붙인다
+  }
 
   private renderInfo(i: number): void {
     const s = this.infoOf(i);
@@ -279,7 +286,9 @@ export class SongMenu {
       e.stopPropagation();
       this.onPick(i);
     });
-    if (this.extra) this.info.querySelector('.menu-actions')!.append(this.extra);
+    const actions = this.info.querySelector('.menu-actions')!;
+    actions.append(...this.actions);
+    if (this.extra) actions.append(this.extra);
   }
 }
 

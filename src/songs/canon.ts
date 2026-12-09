@@ -105,3 +105,9 @@ function part(n: 1 | 2 | 3, waitBars: number, coda: string): SongDef {
 
 /** 합주 3파트: 1st 는 베이스 2마디 뒤, 2nd 는 4마디 뒤, 3rd 는 6마디 뒤에 들어온다 */
 export const CANON_PARTS: readonly SongDef[] = [part(1, 2, CODA_1ST), part(2, 4, CODA_2ND), part(3, 6, CODA_3RD)];
+
+/**
+ * 1인 플레이용: 1st 파트를 치고 첼로 베이스만 깔린다 (2nd·3rd 는 없음 — 둘이 들어오는 합주는 '함께 연주').
+ * 채보는 합주 1st 와 똑같다.
+ */
+export const CANON_SOLO: SongDef = { ...CANON_PARTS[0], id: 'canon', shortTitle: '파헬벨의 캐논' };

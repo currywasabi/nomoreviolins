@@ -583,4 +583,7 @@ function bowBar(p: number, width = 20): string {
   return '[' + '-'.repeat(i) + '|' + '-'.repeat(width - i) + ']';
 }
 
+// 개발 서버에서만: 콘솔에서 멀티 연결을 손으로 확인하는 도구 (window.nmv)
+if (import.meta.env.DEV) void import('./net/devConsole');
+
 boot();
